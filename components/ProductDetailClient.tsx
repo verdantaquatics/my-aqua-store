@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { ShoppingBag, ChevronRight, Truck, Check, AlertCircle, ArrowLeft, ArrowRight, Play, Heart } from 'lucide-react'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
@@ -9,10 +10,12 @@ import CartDrawer from '@/components/CartDrawer'
 import { useCart } from '@/context/CartContext'
 import { useCustomer } from '@/context/CustomerContext'
 import { useStore } from '@/context/StoreContext'
+import { categoryHref } from '@/utils/categories'
 import { parseProductVariations, VariationOption } from '@/utils/variations'
 import ProductCard from '@/components/ProductCard'
 import { useLanguage } from '@/context/LanguageContext'
 import { describeDeliveryCharges } from '@/utils/delivery'
+import { firstPhoto } from '@/utils/media'
 import CollapsibleDescription from '@/components/CollapsibleDescription'
 
 interface Product {
@@ -73,9 +76,9 @@ export default function ProductDetailClient({ product, categories, relatedProduc
   })
 
   const [selectedVariations, setSelectedVariations] = useState<Record<string, string>>(initialVariations)
-  const [selectedMedia, setSelectedMedia] = useState<string>(
-    product.images[0] || 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5'
-  )
+  // Open on the first photo (a video as the first item would autoplay and slow the page down)
+  const primaryPhoto = firstPhoto(product.images, 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5')
+  const [selectedMedia, setSelectedMedia] = useState<string>(primaryPhoto)
   const [quantity, setQuantity] = useState<number>(1)
   const [cartDrawerOpen, setCartDrawerOpen] = useState<boolean>(false)
   const [isZooming, setIsZooming] = useState(false)
@@ -94,7 +97,7 @@ export default function ProductDetailClient({ product, categories, relatedProduc
       setSelectedMedia(valObj.image_url)
     } else {
       // Fallback to primary product image when variant has no image
-      setSelectedMedia(product.images[0] || 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5')
+      setSelectedMedia(primaryPhoto)
     }
   }
 
@@ -142,7 +145,7 @@ export default function ProductDetailClient({ product, categories, relatedProduc
       name: product.name,
       slug: product.slug,
       price: activePrice,
-      image: selectedMedia || product.images[0] || 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5',
+      image: selectedMedia && !isVideo(selectedMedia) ? selectedMedia : primaryPhoto,
       selectedVariations
     }, quantity)
     
@@ -184,18 +187,24 @@ export default function ProductDetailClient({ product, categories, relatedProduc
               }}
             >
               {isVideo(selectedMedia) ? (
+                // Plays when the visitor taps play; nothing is downloaded until then
                 <video
                   src={selectedMedia}
                   controls
-                  autoPlay
+                  playsInline
+                  preload="none"
+                  poster={primaryPhoto}
                   className="h-full w-full object-contain"
                 />
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <Image
                   src={selectedMedia}
                   alt={product.name}
-                  className="h-full w-full object-contain p-2 transition-transform duration-300 ease-out"
+                  fill
+                  priority
+                  sizes="(max-width: 768px) 100vw, 640px"
+                  quality={80}
+                  className="object-contain p-2 transition-transform duration-300 ease-out"
                   style={{
                     transform: isZooming ? 'scale(2)' : 'scale(1)',
                     transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`
@@ -216,18 +225,26 @@ export default function ProductDetailClient({ product, categories, relatedProduc
                       key={idx}
                       type="button"
                       onClick={() => setSelectedMedia(mediaUrl)}
+                      aria-label={`${isMediaVideo ? 'Play video' : 'Show image'} ${idx + 1} of ${product.name}`}
+                      aria-pressed={isSelected}
                       className={`relative h-14 w-14 sm:h-20 sm:w-20 flex-shrink-0 overflow-hidden rounded-xl border-2 bg-slate-900 transition-all ${
                         isSelected ? 'border-brand-600 ring-2 ring-brand-500/20 shadow-md' : 'border-slate-200 opacity-80 hover:opacity-100'
                       }`}
                     >
                       {isMediaVideo ? (
                         <div className="h-full w-full flex items-center justify-center text-white">
-                          <video src={mediaUrl} className="h-full w-full object-cover opacity-60" />
-                          <Play className="absolute h-6 w-6 text-white fill-current" />
+                          <video src={mediaUrl} preload="none" poster={primaryPhoto} muted playsInline className="h-full w-full object-cover opacity-60" />
+                          <Play className="absolute h-6 w-6 text-white fill-current" aria-hidden="true" />
                         </div>
                       ) : (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={mediaUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-center" />
+                        <Image
+                          src={mediaUrl}
+                          alt={`${product.name} - image ${idx + 1}`}
+                          fill
+                          sizes="80px"
+                          quality={60}
+                          className="object-cover object-center"
+                        />
                       )}
                     </button>
                   )
@@ -249,7 +266,7 @@ export default function ProductDetailClient({ product, categories, relatedProduc
                     .map((cat) => (
                       <Link
                         key={cat.id}
-                        href={`/category/${cat.slug}`}
+                        href={categoryHref(cat, settings)}
                         className="inline-block rounded-full bg-brand-50 border border-brand-100 px-2.5 py-0.5 text-[10px] font-bold text-brand-700 hover:bg-brand-100 transition-colors uppercase tracking-wider"
                       >
                         {cat.name}
@@ -263,8 +280,9 @@ export default function ProductDetailClient({ product, categories, relatedProduc
             {/* Price Box */}
             <div className="flex items-baseline gap-3 py-2.5 sm:py-3 border-y border-slate-200">
               <span className="text-2xl sm:text-3xl font-black text-slate-950">৳{activePrice.toLocaleString()}</span>
-              {product.old_price > 0 && (
-                <span className="text-lg text-slate-400 line-through font-semibold">
+              {/* Only a real reduction is shown as a sale */}
+              {Number(product.old_price) > activePrice && (
+                <span className="text-lg text-slate-500 line-through font-semibold">
                   ৳{Number(product.old_price).toLocaleString()}
                 </span>
               )}
@@ -280,7 +298,7 @@ export default function ProductDetailClient({ product, categories, relatedProduc
                         {isBangla ? `${opt.name} নির্বাচন করুন:` : `Select ${opt.name}:`}
                       </label>
                       {selectedVariations[opt.name] && (
-                        <span className="text-xs font-bold text-brand-600">
+                        <span className="text-xs font-bold text-brand-700">
                           {selectedVariations[opt.name]}
                         </span>
                       )}
@@ -355,16 +373,18 @@ export default function ProductDetailClient({ product, categories, relatedProduc
                     type="button"
                     onClick={() => setQuantity(Math.max(1, quantity - 1))}
                     className="p-1 hover:bg-slate-50 rounded text-slate-600 font-bold"
+                    aria-label={isBangla ? 'পরিমাণ কমান' : 'Decrease quantity'}
                   >
                     -
                   </button>
-                  <span className="text-sm font-bold text-slate-900">
+                  <span className="text-sm font-bold text-slate-900" aria-live="polite">
                     {isBangla ? toBengaliDigits(quantity) : quantity}
                   </span>
                   <button
                     type="button"
                     onClick={() => setQuantity(Math.min(currentStock, quantity + 1))}
                     className="p-1 hover:bg-slate-50 rounded text-slate-600 font-bold"
+                    aria-label={isBangla ? 'পরিমাণ বাড়ান' : 'Increase quantity'}
                   >
                     +
                   </button>
@@ -390,6 +410,8 @@ export default function ProductDetailClient({ product, categories, relatedProduc
                       : 'border-slate-200 hover:border-pink-300 hover:bg-pink-50/50 text-slate-700'
                   }`}
                   title={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+                  aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+                  aria-pressed={isWishlisted}
                 >
                   <Heart className={`h-5 w-5 ${isWishlisted ? 'fill-current text-pink-600' : 'text-slate-500'}`} />
                   <span className="hidden sm:inline">
@@ -430,7 +452,7 @@ export default function ProductDetailClient({ product, categories, relatedProduc
             </div>
 
             <div className="pt-4">
-              <Link href="/" className="text-xs font-bold text-brand-600 hover:text-brand-700 flex items-center gap-1">
+              <Link href="/" className="text-xs font-bold text-brand-700 hover:text-brand-800 flex items-center gap-1">
                 <ArrowLeft className="h-4 w-4" /> {t('common.back')}
               </Link>
             </div>

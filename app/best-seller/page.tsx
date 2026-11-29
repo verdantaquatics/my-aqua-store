@@ -3,9 +3,22 @@ import { PUBLIC_PRODUCT_COLUMNS, toListingProducts } from '@/utils/product-colum
 import { getPublicSettings } from '@/utils/settings'
 import { notFound } from 'next/navigation'
 import CollectionPageClient from '@/components/CollectionPageClient'
+import type { Metadata } from 'next'
+import { buildPageMetadata } from '@/utils/seo'
 
 // Cached and served from the CDN; refreshed hourly and on changes
 export const revalidate = 3600
+
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getPublicSettings()
+  return buildPageMetadata({
+    title: 'Best Sellers - Most Popular Aquarium Products',
+    description: `The all-time best selling aquarium plants, aquascaping essentials and equipment at ${settings.store_name}. Trusted by hobbyists all over Bangladesh.`,
+    path: '/best-seller',
+    storeName: settings.store_name,
+    image: settings.hero_image_url || settings.logo_url
+  })
+}
 
 export default async function BestSellerCollectionPage() {
   const settings = await getPublicSettings()

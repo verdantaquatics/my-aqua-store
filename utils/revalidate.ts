@@ -16,6 +16,7 @@ import type { StockChange } from '@/utils/inventory'
 export function revalidateStorefront() {
   try {
     revalidatePath('/', 'layout')
+    revalidatePath('/sitemap.xml')
   } catch (err) {
     console.error('Failed to revalidate storefront cache:', err)
   }

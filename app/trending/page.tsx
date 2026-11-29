@@ -3,9 +3,22 @@ import { PUBLIC_PRODUCT_COLUMNS, toListingProducts } from '@/utils/product-colum
 import { getPublicSettings } from '@/utils/settings'
 import { notFound } from 'next/navigation'
 import CollectionPageClient from '@/components/CollectionPageClient'
+import type { Metadata } from 'next'
+import { buildPageMetadata } from '@/utils/seo'
 
 // Cached and served from the CDN; refreshed hourly and on changes
 export const revalidate = 3600
+
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getPublicSettings()
+  return buildPageMetadata({
+    title: 'Trending Aquarium Products',
+    description: `The aquarium plants and aquascaping products Bangladeshi hobbyists are buying most at ${settings.store_name} right now. Order online with nationwide delivery.`,
+    path: '/trending',
+    storeName: settings.store_name,
+    image: settings.hero_image_url || settings.logo_url
+  })
+}
 
 export default async function TrendingCollectionPage() {
   const settings = await getPublicSettings()

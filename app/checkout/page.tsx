@@ -17,6 +17,8 @@ import { useLanguage } from '@/context/LanguageContext'
 import { useCustomer } from '@/context/CustomerContext'
 import axios from 'axios'
 import { isFlatDelivery, getFlatDeliveryCharge, getDeliveryCharge } from '@/utils/delivery'
+import { resolveCheckoutLabel } from '@/utils/checkout-labels'
+import type { CheckoutLabelKey } from '@/utils/settings'
 
 interface City {
   city_id: number
@@ -254,35 +256,44 @@ export default function CheckoutPage() {
   const discountAmount = appliedPromo?.discountAmount || 0
   const finalTotal = Math.max(0, cartTotal + deliveryCharge - discountAmount)
 
+  // Payment option texts: the admin's wording (Settings > Payment) or the defaults, with amounts filled in
+  const money = (amount: number) => `৳${isBangla ? toBengaliDigits(amount.toLocaleString()) : amount.toLocaleString()}`
+  const label = (key: CheckoutLabelKey) =>
+    resolveCheckoutLabel(settings.checkout_labels, key, isBangla ? 'bn' : 'en', { prepayDelivery: requireDeliveryPrepay }, {
+      delivery: money(deliveryCharge),
+      balance: money(Math.max(0, cartTotal - discountAmount)),
+      total: money(finalTotal)
+    })
+
   // Primary Form Submit
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMessage('')
 
     if (!customerName.trim() || !customerPhone.trim() || !shippingAddress.trim()) {
-      setErrorMessage('Please fill in all the required customer details.')
+      setErrorMessage(isBangla ? 'অনুগ্রহ করে প্রয়োজনীয় সব তথ্য পূরণ করুন।' : 'Please fill in all the required customer details.')
       return
     }
 
     if (customerPhone.length < 11) {
-      setErrorMessage('Please enter a valid 11-digit mobile number (e.g. 017XXXXXXXX).')
+      setErrorMessage(isBangla ? 'অনুগ্রহ করে সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।' : 'Please enter a valid 11-digit mobile number (e.g. 017XXXXXXXX).')
       return
     }
 
     if (shippingAddress.trim().length < 6) {
-      setErrorMessage('Please provide a complete delivery address.')
+      setErrorMessage(isBangla ? 'অনুগ্রহ করে সম্পূর্ণ ডেলিভারি ঠিকানা দিন।' : 'Please provide a complete delivery address.')
       return
     }
 
     if (isPathaoActive) {
       if (!selectedCity || !selectedZone || !selectedArea) {
-        setErrorMessage('Please select your City, Zone, and Area for Pathao delivery.')
+        setErrorMessage(isBangla ? 'অনুগ্রহ করে আপনার শহর, জোন ও এলাকা নির্বাচন করুন।' : 'Please select your City, Zone, and Area for Pathao delivery.')
         return
       }
     }
 
     if (cartItems.length === 0) {
-      setErrorMessage('Your shopping cart is empty.')
+      setErrorMessage(isBangla ? 'আপনার কার্ট খালি।' : 'Your shopping cart is empty.')
       return
     }
 
@@ -418,9 +429,9 @@ export default function CheckoutPage() {
         isLoading={loading}
       />
 
-      <main className="flex-grow mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 w-full">
+      <main className="flex-grow mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-12 pb-28 sm:pb-12 w-full">
         <div className="flex items-center gap-2 mb-8">
-          <Link href="/" className="text-xs font-bold text-brand-600 hover:text-brand-700 flex items-center gap-1">
+          <Link href="/" className="text-xs font-bold text-brand-700 hover:text-brand-800 flex items-center gap-1">
             <ArrowLeft className="h-4 w-4" /> {t('common.back')}
           </Link>
         </div>
@@ -471,7 +482,7 @@ export default function CheckoutPage() {
                 {/* 1. CUSTOMER CONTACT */}
                 <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                   <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 text-brand-600 text-xs font-bold">1</span>
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 text-brand-700 text-xs font-bold">1</span>
                     <h2 className="text-sm font-bold text-slate-950 uppercase tracking-wide">{t('checkout.step_customer')}</h2>
                   </div>
 
@@ -573,7 +584,7 @@ export default function CheckoutPage() {
                 {/* 2. SHIPPING ADDRESS (Adaptive Provider UI) */}
                 <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                   <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 text-brand-600 text-xs font-bold">2</span>
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 text-brand-700 text-xs font-bold">2</span>
                     <h2 className="text-sm font-bold text-slate-950 uppercase tracking-wide">
                       {t('checkout.step_delivery')}
                     </h2>
@@ -691,7 +702,7 @@ export default function CheckoutPage() {
                 {/* 3. PAYMENT METHOD */}
                 <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                   <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 text-brand-600 text-xs font-bold">3</span>
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 text-brand-700 text-xs font-bold">3</span>
                     <h2 className="text-sm font-bold text-slate-950 uppercase tracking-wide">{t('checkout.step_payment')}</h2>
                   </div>
 
@@ -711,32 +722,12 @@ export default function CheckoutPage() {
                               onChange={() => setPaymentMethod('COD')}
                               className="text-brand-600"
                             />
-                            <span className="text-xs font-bold text-slate-900">{t('checkout.cod_title')}</span>
+                            <span className="text-xs font-bold text-slate-900">{label('cod_title')}</span>
                           </div>
                           <Truck className="h-4 w-4 text-slate-400" />
                         </div>
-                        <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
-                          {requireDeliveryPrepay ? (
-                            isBangla ? (
-                              <>
-                                অর্ডার কনফার্ম করতে ডেলিভারি চার্জ (<strong>৳{toBengaliDigits(deliveryCharge)}</strong>) অগ্রিম পরিশোধ করুন। পণ্যের বাকি মূল্য (<strong>৳{toBengaliDigits(cartTotal.toLocaleString())}</strong>) পার্সেল হাতে পেয়ে পরিশোধ করবেন।
-                              </>
-                            ) : (
-                              <>
-                                Pay delivery charge (<strong>৳{deliveryCharge}</strong>) upfront via bKash to confirm order. Pay product balance (<strong>৳{cartTotal.toLocaleString()}</strong>) upon doorstep arrival.
-                              </>
-                            )
-                          ) : (
-                            isBangla ? (
-                              <>
-                                সম্পূর্ণ ক্যাশ অন ডেলিভারি। পার্সেল ডেলিভারি নেওয়ার সময় মোট (<strong>৳{toBengaliDigits(finalTotal.toLocaleString())}</strong>) পরিশোধ করুন।
-                              </>
-                            ) : (
-                              <>
-                                100% Cash on Delivery. Pay full amount (<strong>৳{finalTotal.toLocaleString()}</strong>) at your doorstep when you receive the parcel.
-                              </>
-                            )
-                          )}
+                        <p className="mt-2 text-[11px] text-slate-600 leading-relaxed">
+                          {label('cod_desc')}
                         </p>
                       </label>
                     )}
@@ -757,15 +748,13 @@ export default function CheckoutPage() {
                               className="text-pink-600"
                             />
                             <span className="text-xs font-bold text-slate-900">
-                              {isBangla ? 'বিকাশ সেন্ড মানি (পার্সোনাল)' : 'bKash Send Money (Personal)'}
+                              {label('bkash_personal_title')}
                             </span>
                           </div>
                           <Smartphone className="h-4 w-4 text-pink-600" />
                         </div>
-                        <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
-                          {isBangla
-                            ? `দোকানের পার্সোনাল বিকাশ নম্বরে সেন্ড মানি করে অর্ডার কনফার্ম করুন (৳${toBengaliDigits(finalTotal.toLocaleString())})। QR কোড ও অ্যাকাউন্ট বিবরণ দেখানো হবে।`
-                            : `Send money directly to shop personal bKash number (৳${finalTotal.toLocaleString()}). QR code and number popup will be shown.`}
+                        <p className="mt-2 text-[11px] text-slate-600 leading-relaxed">
+                          {label('bkash_personal_desc')}
                         </p>
                       </label>
                     )}
@@ -785,14 +774,12 @@ export default function CheckoutPage() {
                               onChange={() => setPaymentMethod('BKASH')}
                               className="text-brand-600"
                             />
-                            <span className="text-xs font-bold text-slate-900">{t('checkout.bkash_title')}</span>
+                            <span className="text-xs font-bold text-slate-900">{label('bkash_title')}</span>
                           </div>
                           <CreditCard className="h-4 w-4 text-pink-600" />
                         </div>
-                        <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
-                          {isBangla
-                            ? `অর্ডারের সম্পূর্ণ মূল্য (৳${toBengaliDigits(finalTotal.toLocaleString())}) বিকাশের মাধ্যমে এখনই পরিশোধ করুন।`
-                            : `Pay the complete order amount (৳${finalTotal.toLocaleString()}) now securely via official bKash Tokenized portal.`}
+                        <p className="mt-2 text-[11px] text-slate-600 leading-relaxed">
+                          {label('bkash_desc')}
                         </p>
                       </label>
                     )}
@@ -832,6 +819,20 @@ export default function CheckoutPage() {
                     </>
                   )}
                 </button>
+
+                <p className="text-center text-[11px] text-slate-600 leading-relaxed">
+                  {isBangla ? (
+                    <>
+                      অর্ডার করার মাধ্যমে আপনি আমাদের <Link href="/terms" className="font-semibold text-brand-700 underline">শর্তাবলী</Link> ও{' '}
+                      <Link href="/refund-policy" className="font-semibold text-brand-700 underline">রিটার্ন ও রিফান্ড নীতি</Link> মেনে নিচ্ছেন।
+                    </>
+                  ) : (
+                    <>
+                      By placing this order you agree to our <Link href="/terms" className="font-semibold text-brand-700 underline">Terms &amp; Conditions</Link> and{' '}
+                      <Link href="/refund-policy" className="font-semibold text-brand-700 underline">Return &amp; Refund Policy</Link>.
+                    </>
+                  )}
+                </p>
 
               </form>
             </div>
@@ -943,9 +944,14 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Security Note */}
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
-                  <CheckCircle2 className="h-4 w-4 text-brand-600 flex-shrink-0" />
-                  <span>{isBangla ? '১০০% নিরাপদ ও সুরক্ষিত চেকআউট।' : '100% secure checkout and protected purchase.'}</span>
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-start gap-2 text-[11px] text-slate-600">
+                  <CheckCircle2 className="h-4 w-4 text-brand-700 flex-shrink-0 mt-px" />
+                  <span>
+                    {label('secure_badge')}{' '}
+                    <Link href="/refund-policy" className="font-semibold text-brand-700 underline whitespace-nowrap">
+                      {isBangla ? 'বিস্তারিত দেখুন' : 'Read the policy'}
+                    </Link>
+                  </span>
                 </div>
               </div>
             </div>

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import CartDrawer from '@/components/CartDrawer'
@@ -103,7 +104,8 @@ export default function AboutPageClient() {
 
       {/* Hero */}
       <section className="bg-slate-950 text-white py-14 sm:py-20 relative overflow-hidden">
-        <div className="absolute inset-0 z-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${settings.hero_image_url || '/logo.jpeg'})` }} />
+        {/* Faded decorative background: a small resized copy is plenty at 25% opacity */}
+        <Image src={settings.hero_image_url || '/logo.jpeg'} alt="" fill sizes="100vw" quality={40} className="z-0 opacity-25 object-cover object-center" />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-900/90 to-transparent z-0" />
         
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

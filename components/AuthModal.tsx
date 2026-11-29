@@ -7,7 +7,7 @@ import {
   X, User, Mail, Lock, Phone, ArrowRight,
   Loader2, AlertCircle, CheckCircle2, ShieldCheck, Eye, EyeOff
 } from 'lucide-react'
-import axios from 'axios'
+import http from '@/utils/http'
 
 export default function AuthModal() {
   const { authModalOpen, authModalTab, closeAuthModal, openAuthModal, customerLogin, customerSignup } = useCustomer()
@@ -83,7 +83,7 @@ export default function AuthModal() {
     setLoading(true)
 
     try {
-      await axios.post('/api/customer/auth', {
+      await http.post('/api/customer/auth', {
         action: 'forgot-password',
         email: forgotEmail
       })

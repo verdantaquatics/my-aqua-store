@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { createClient } from '@/utils/supabase/client'
-import axios from 'axios'
+import http from '@/utils/http'
 
 export interface CustomerProfile {
   id: string
@@ -77,11 +77,11 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Fetch customer profile
-      const res = await axios.get('/api/customer/profile')
+      const res = await http.get('/api/customer/profile')
       if (res.data?.customer) {
         setCustomer(res.data.customer)
         // Fetch server wishlist
-        const wishRes = await axios.get('/api/customer/wishlist')
+        const wishRes = await http.get('/api/customer/wishlist')
         if (Array.isArray(wishRes.data?.wishlistIds)) {
           // Merge with any guest wishlist
           const guestWish = JSON.parse(localStorage.getItem(GUEST_WISHLIST_KEY) || '[]')
@@ -90,7 +90,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
           // Sync any new items to server
           for (const pid of guestWish) {
             if (!wishRes.data.wishlistIds.includes(pid)) {
-              await axios.post('/api/customer/wishlist', { product_id: pid }).catch(() => {})
+              await http.post('/api/customer/wishlist', { product_id: pid }).catch(() => {})
             }
           }
           localStorage.removeItem(GUEST_WISHLIST_KEY)
@@ -131,7 +131,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
   // Login handler
   const customerLogin = async (identifier: string, password: string) => {
     try {
-      const res = await axios.post('/api/customer/auth', {
+      const res = await http.post('/api/customer/auth', {
         action: 'login',
         identifier,
         password
@@ -156,7 +156,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
   // Signup handler
   const customerSignup = async (data: { full_name: string; phone: string; email: string; password: string }) => {
     try {
-      const res = await axios.post('/api/customer/auth', {
+      const res = await http.post('/api/customer/auth', {
         action: 'signup',
         ...data
       })
@@ -200,9 +200,9 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       // Logged in: sync with DB
       try {
         if (isCurrentlyIn) {
-          await axios.delete(`/api/customer/wishlist?product_id=${productId}`)
+          await http.delete(`/api/customer/wishlist?product_id=${productId}`)
         } else {
-          await axios.post('/api/customer/wishlist', { product_id: productId })
+          await http.post('/api/customer/wishlist', { product_id: productId })
         }
       } catch (err) {
         console.error('Failed to sync wishlist with DB', err)
@@ -220,7 +220,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       if (!customer) {
         localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(nextList))
       } else {
-        axios.delete(`/api/customer/wishlist?product_id=${productId}`).catch(console.error)
+        http.delete(`/api/customer/wishlist?product_id=${productId}`).catch(console.error)
       }
 
       return nextList

@@ -3,6 +3,7 @@ import { PUBLIC_PRODUCT_COLUMNS, toListingProducts } from '@/utils/product-colum
 import CollectionPageClient from '@/components/CollectionPageClient'
 import type { Metadata } from 'next'
 import { getPublicSettings } from '@/utils/settings'
+import { buildPageMetadata } from '@/utils/seo'
 
 // Full catalog ("View all products" from the home page). Cached on the CDN;
 // refreshed hourly and whenever products or stock change.
@@ -10,10 +11,13 @@ export const revalidate = 3600
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getPublicSettings()
-  return {
-    title: `All Products - ${settings.store_name}`,
-    description: `Browse every product available at ${settings.store_name}.`
-  }
+  return buildPageMetadata({
+    title: 'All Products - Aquarium Plants, Equipment & Supplies',
+    description: `Shop every product at ${settings.store_name}: live aquarium plants, moss, aquascaping hardscape, CO2, lighting, filters and fish care. Delivery all over Bangladesh.`,
+    path: '/products',
+    storeName: settings.store_name,
+    image: settings.hero_image_url || settings.logo_url
+  })
 }
 
 export default async function AllProductsPage() {

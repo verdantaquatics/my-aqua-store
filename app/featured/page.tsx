@@ -3,9 +3,22 @@ import { PUBLIC_PRODUCT_COLUMNS, toListingProducts } from '@/utils/product-colum
 import { getPublicSettings } from '@/utils/settings'
 import { notFound } from 'next/navigation'
 import CollectionPageClient from '@/components/CollectionPageClient'
+import type { Metadata } from 'next'
+import { buildPageMetadata } from '@/utils/seo'
 
 // Cached and served from the CDN; refreshed hourly and on changes
 export const revalidate = 3600
+
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getPublicSettings()
+  return buildPageMetadata({
+    title: 'Featured Products - Hand-Picked Aquarium Plants & Gear',
+    description: `Hand-picked aquarium plants, aquascaping supplies and equipment recommended by ${settings.store_name}. Order online with delivery all over Bangladesh.`,
+    path: '/featured',
+    storeName: settings.store_name,
+    image: settings.hero_image_url || settings.logo_url
+  })
+}
 
 export default async function FeaturedCollectionPage() {
   const settings = await getPublicSettings()

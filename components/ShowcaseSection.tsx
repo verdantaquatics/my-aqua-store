@@ -2,13 +2,15 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { 
   ShoppingBag, Eye, X, Check, ArrowRight, ChevronLeft, 
   ChevronRight, Sparkles, TrendingUp, Award, Flame, Tag 
 } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { useLanguage } from '@/context/LanguageContext'
-import { resolveVariantSelection } from '@/utils/variations'
+import { resolveVariantSelection, isProductAvailable } from '@/utils/variations'
+import { firstPhoto } from '@/utils/media'
 import { useStore } from '@/context/StoreContext'
 import ProductCard, { Product, Category, extractProductOptions } from '@/components/ProductCard'
 
@@ -137,6 +139,9 @@ function CarouselHeroBanner({
     .map((c) => c.name)
     .join(', ') || (isBangla ? 'পণ্য' : 'Aquatics')
 
+  // Only a real reduction is shown as a saving (equal old/new prices used to show "Save ৳0")
+  const hasDiscount = Number(activeProduct.old_price || 0) > Number(activeProduct.price)
+
   const heroBadge = type === 'featured'
     ? { text: isBangla ? 'স্পেশাল ফিচার্ড' : 'Featured Spotlight', bg: 'bg-amber-500 text-white' }
     : type === 'trending'
@@ -152,12 +157,15 @@ function CarouselHeroBanner({
       
       {/* 1. BACKGROUND IMAGE (Full-Bleed with strict frame height & zoom effect) */}
       <div className="absolute inset-0 w-full h-full overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        {/* Below the fold: lazy-loaded and resized (was a full-size eager download for each slider) */}
+        <Image
           key={activeProduct.id}
-          src={activeProduct.images[0] || 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5'}
+          src={firstPhoto(activeProduct.images, 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5')}
           alt={activeProduct.name}
-          className="w-full h-full object-cover object-center group-hover:scale-105 transition-all duration-1000 ease-out animate-fadeIn"
+          fill
+          sizes="(max-width: 1280px) 100vw, 1280px"
+          quality={70}
+          className="object-cover object-center group-hover:scale-105 transition-all duration-1000 ease-out animate-fadeIn"
         />
         
         {/* Gradient overlay for text readability (strength set in Settings, 0 = none) */}
@@ -174,7 +182,7 @@ function CarouselHeroBanner({
         <span className={`inline-flex items-center px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider shadow-lg ${heroBadge.bg}`}>
           {heroBadge.text}
         </span>
-        {Number(activeProduct.old_price) > 0 && (
+        {hasDiscount && (
           <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-xs font-black uppercase tracking-wider text-white shadow-lg">
             <Tag className="h-3 w-3" />
             {isBangla ? `সাশ্রয় ৳${toBengaliDigits((Number(activeProduct.old_price) - Number(activeProduct.price)).toLocaleString())}` : `Save ৳${(Number(activeProduct.old_price) - Number(activeProduct.price)).toLocaleString()}`}
@@ -212,7 +220,7 @@ function CarouselHeroBanner({
         <div className="relative flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 pt-1 sm:pt-2">
           
           {/* PRIMARY "BUY NOW / SHOP NOW AT ৳..." BUTTON */}
-          {activeProduct.stock > 0 ? (
+          {isProductAvailable(activeProduct) ? (
             <button
               type="button"
               onClick={handleCartClick}
@@ -222,8 +230,8 @@ function CarouselHeroBanner({
               <span>
                 {t('product.buy_now')} • ৳{Number(activeProduct.price).toLocaleString()}
               </span>
-              {Number(activeProduct.old_price) > 0 && (
-                <span className="text-[11px] text-slate-400 line-through font-normal ml-1 hidden sm:inline">
+              {hasDiscount && (
+                <span className="text-[11px] text-slate-500 line-through font-normal ml-1 hidden sm:inline">
                   ৳{Number(activeProduct.old_price).toLocaleString()}
                 </span>
               )}
@@ -370,7 +378,7 @@ export default function ShowcaseSection({
         {/* Section Header */}
         <div className="flex items-center justify-between">
           <div>
-            <span className="hidden sm:inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-brand-600 mb-0.5">
+            <span className="hidden sm:inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-brand-700 mb-0.5">
               {badgeText}
             </span>
             <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-950 tracking-tight">

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ShoppingBag, Menu, X, ChevronDown, ChevronRight, ShieldCheck, ArrowRight, Heart, User, Search } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { useStore } from '@/context/StoreContext'
+import { categoryHref } from '@/utils/categories'
 import { useLanguage } from '@/context/LanguageContext'
 import { useCustomer } from '@/context/CustomerContext'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
@@ -83,7 +84,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                       return (
                         <div key={parent.id} className="relative group/parent">
                           <div className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-brand-50 hover:text-brand-700 transition">
-                            <Link href={`/category/${parent.slug}`} className="flex-1">
+                            <Link href={categoryHref(parent, settings)} className="flex-1">
                               {parent.name}
                             </Link>
                             {hasL2 && <ChevronRight className="h-3.5 w-3.5 text-slate-400" />}
@@ -94,7 +95,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                             <div className="absolute left-full top-0 hidden group-hover/parent:block w-60 pl-1.5">
                               <div className="rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-md p-2 shadow-2xl space-y-1">
                                 <Link
-                                  href={`/category/${parent.slug}`}
+                                  href={categoryHref(parent, settings)}
                                   className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-bold text-brand-700 bg-brand-50/60 hover:bg-brand-50 transition"
                                 >
                                   <span>{t('nav.view_all')} {parent.name}</span>
@@ -109,7 +110,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                                   return (
                                     <div key={level2.id} className="relative group/sub">
                                       <div className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-600 transition">
-                                        <Link href={`/category/${level2.slug}`} className="flex-1">
+                                        <Link href={categoryHref(level2, settings)} className="flex-1">
                                           {level2.name}
                                         </Link>
                                         {hasL3 && <ChevronRight className="h-3 w-3 text-slate-400" />}
@@ -122,7 +123,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                                             {level3Children.map((level3) => (
                                               <Link
                                                 key={level3.id}
-                                                href={`/category/${level3.slug}`}
+                                                href={categoryHref(level3, settings)}
                                                 className="block rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-brand-600 transition"
                                               >
                                                 {level3.name}
@@ -204,15 +205,16 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
               )}
             </Link>
 
-            {/* 1. Mobile Search Icon Button (Mobile Only) */}
+            {/* 1. Search Icon Button (opens the search bar below the header) */}
             <button
               type="button"
               onClick={() => {
                 setMobileSearchOpen(!mobileSearchOpen)
                 if (mobileMenuOpen) setMobileMenuOpen(false)
               }}
-              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 lg:hidden border border-slate-200"
+              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 border border-slate-200"
               aria-label={isBangla ? 'খুঁজুন' : 'Search'}
+              aria-expanded={mobileSearchOpen}
               title={isBangla ? 'খুঁজুন' : 'Search'}
             >
               <Search className="h-4 w-4 text-slate-700" />
@@ -315,7 +317,8 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                 if (mobileSearchOpen) setMobileSearchOpen(false)
               }}
               className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 lg:hidden border border-slate-200"
-              aria-label="Menu"
+              aria-label={mobileMenuOpen ? (isBangla ? 'মেনু বন্ধ করুন' : 'Close menu') : (isBangla ? 'মেনু খুলুন' : 'Open menu')}
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -324,33 +327,36 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
 
         {/* Mobile Search Bar Dropdown */}
         {mobileSearchOpen && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden shadow-lg animate-fade-in-down">
+          <div className="border-t border-slate-200 bg-white px-4 py-3 shadow-lg animate-fade-in-down">
             <form
+              role="search"
               onSubmit={(e) => {
                 e.preventDefault()
                 const input = (e.currentTarget.elements.namedItem('mobileSearch') as HTMLInputElement)?.value?.trim()
                 if (input) {
-                  // The home page reads ?search= and renders results in the catalog section
+                  // Search results page: shareable URL that also works after a reload
                   ;(document.activeElement as HTMLElement | null)?.blur()
                   setMobileSearchOpen(false)
-                  router.push(`/?search=${encodeURIComponent(input)}#catalog`)
+                  router.push(`/products?q=${encodeURIComponent(input)}`)
                 }
               }}
-              className="relative flex items-center"
+              className="relative flex items-center mx-auto max-w-3xl"
             >
-              <Search className="absolute left-3.5 h-4 w-4 text-brand-600/70 pointer-events-none" />
+              <Search className="absolute left-3.5 h-4 w-4 text-brand-600/70 pointer-events-none" aria-hidden="true" />
               <input
                 type="search"
                 name="mobileSearch"
                 enterKeyHint="search"
                 autoFocus
+                aria-label={isBangla ? 'পণ্য খুঁজুন' : 'Search products'}
                 placeholder={isBangla ? 'পণ্য বা কালেকশন খুঁজুন...' : 'Search products...'}
                 className="w-full rounded-xl border-2 border-brand-500/50 bg-slate-50 py-2.5 pl-10 pr-9 text-base sm:text-xs font-medium text-slate-900 outline-none focus:border-brand-600 focus:bg-white"
               />
               <button
                 type="button"
                 onClick={() => setMobileSearchOpen(false)}
-                className="absolute right-2.5 p-1 text-slate-400 hover:text-slate-600"
+                className="absolute right-2.5 p-1 text-slate-500 hover:text-slate-700"
+                aria-label={isBangla ? 'সার্চ বন্ধ করুন' : 'Close search'}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -404,7 +410,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                         <div key={parent.id} className="space-y-1">
                           <div className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-slate-50">
                             <Link
-                              href={`/category/${parent.slug}`}
+                              href={categoryHref(parent, settings)}
                               onClick={() => setMobileMenuOpen(false)}
                               className="text-sm font-bold text-slate-800 hover:text-brand-600"
                             >
@@ -425,9 +431,9 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                           {isExpanded && level2Children.length > 0 && (
                             <div className="pl-6 space-y-1 border-l-2 border-slate-200 ml-3 py-1">
                               <Link
-                                href={`/category/${parent.slug}`}
+                                href={categoryHref(parent, settings)}
                                 onClick={() => setMobileMenuOpen(false)}
-                                className="block text-xs font-bold text-brand-600 py-1"
+                                className="block text-xs font-bold text-brand-700 py-1"
                               >
                                 {t('nav.view_all')} {parent.name}
                               </Link>
@@ -437,7 +443,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                                 return (
                                   <div key={level2.id} className="space-y-1 pl-2">
                                     <Link
-                                      href={`/category/${level2.slug}`}
+                                      href={categoryHref(level2, settings)}
                                       onClick={() => setMobileMenuOpen(false)}
                                       className="block text-xs font-semibold text-slate-700 py-1 hover:text-brand-600"
                                     >
@@ -448,7 +454,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                                         {level3Children.map((level3) => (
                                           <Link
                                             key={level3.id}
-                                            href={`/category/${level3.slug}`}
+                                            href={categoryHref(level3, settings)}
                                             onClick={() => setMobileMenuOpen(false)}
                                             className="block text-[11px] text-slate-500 py-0.5 hover:text-brand-600"
                                           >
@@ -554,7 +560,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
 
       {/* FLOATING ADMIN DASHBOARD PILL (Visible only to authenticated admins) */}
       {isAdmin && (
-        <div className="fixed bottom-6 right-6 z-50 animate-bounce">
+        <div className="fixed bottom-6 left-6 z-50 animate-bounce print:hidden">
           <Link
             href="/stradmn"
             className="flex items-center gap-2 rounded-full bg-slate-900/95 hover:bg-slate-950 text-white px-4 py-2.5 text-xs font-bold shadow-2xl border border-slate-700/80 backdrop-blur-md hover:scale-105 transition-all group"

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { Search, Filter, ChevronRight } from 'lucide-react'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
@@ -9,7 +10,7 @@ import CartDrawer from '@/components/CartDrawer'
 import ProductCard from '@/components/ProductCard'
 import { useStore } from '@/context/StoreContext'
 import { useLanguage } from '@/context/LanguageContext'
-import { getDescendantIds } from '@/utils/categories'
+import { getDescendantIds, FEATURED_CATEGORY_ID, categoryHref } from '@/utils/categories'
 
 interface Product {
   id: string
@@ -44,7 +45,7 @@ interface CategoryPageClientProps {
 
 export default function CategoryPageClient({ category, allCategories, initialProducts }: CategoryPageClientProps) {
   const { settings } = useStore()
-  const { t, isBangla } = useLanguage()
+  const { t, isBangla, toBengaliDigits } = useLanguage()
   const [products] = useState<Product[]>(initialProducts)
   const [categories] = useState<Category[]>(allCategories)
   
@@ -66,8 +67,8 @@ export default function CategoryPageClient({ category, allCategories, initialPro
       ? [...product.variations.category_ids]
       : product.category_id ? [product.category_id] : []
       
-    if (product.is_featured && !productCatIds.includes('c0000000-0000-0000-0000-000000000008')) {
-      productCatIds.push('c0000000-0000-0000-0000-000000000008')
+    if (product.is_featured && !productCatIds.includes(FEATURED_CATEGORY_ID)) {
+      productCatIds.push(FEATURED_CATEGORY_ID)
     }
 
     // Determine target category IDs
@@ -88,7 +89,8 @@ export default function CategoryPageClient({ category, allCategories, initialPro
       
       {/* HEADER SECTION */}
       <section className="relative overflow-hidden bg-slate-950 text-white py-16 sm:py-20">
-        <div className="absolute inset-0 z-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${settings.hero_image_url || '/logo.jpeg'})` }} />
+        {/* Faded decorative background: a small resized copy is plenty at 25% opacity */}
+        <Image src={settings.hero_image_url || '/logo.jpeg'} alt="" fill sizes="100vw" quality={40} className="z-0 opacity-25 object-cover object-center" />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-900/90 to-transparent z-0" />
         
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -98,7 +100,7 @@ export default function CategoryPageClient({ category, allCategories, initialPro
               <ChevronRight className="h-3 w-3" />
               {parentCategory && (
                 <>
-                  <Link href={`/category/${parentCategory.slug}`} className="hover:text-brand-400">{parentCategory.name}</Link>
+                  <Link href={categoryHref(parentCategory, settings)} className="hover:text-brand-400">{parentCategory.name}</Link>
                   <ChevronRight className="h-3 w-3" />
                 </>
               )}
@@ -121,15 +123,16 @@ export default function CategoryPageClient({ category, allCategories, initialPro
         {/* Search & Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 pb-6 border-b border-slate-200">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-950">Products in {category.name}</h2>
-            <p className="mt-1 text-xs text-slate-500">Showing {filteredProducts.length} items</p>
+            <h2 className="text-xl font-bold tracking-tight text-slate-950">{isBangla ? `${category.name} - সকল পণ্য` : `Products in ${category.name}`}</h2>
+            <p className="mt-1 text-xs text-slate-500">{isBangla ? `${toBengaliDigits(filteredProducts.length)} টি পণ্য` : `Showing ${filteredProducts.length} items`}</p>
           </div>
           
           <div className="relative w-full md:max-w-xs">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder={`Search in ${category.name}...`}
+              aria-label={isBangla ? `${category.name} এ খুঁজুন` : `Search in ${category.name}`}
+              placeholder={isBangla ? `${category.name} এ খুঁজুন...` : `Search in ${category.name}...`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-10 pr-4 text-xs outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition-all"

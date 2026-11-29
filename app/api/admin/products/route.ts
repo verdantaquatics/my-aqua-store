@@ -3,6 +3,7 @@ import { createAdminClient } from '@/utils/supabase/server'
 import { verifyStaffAuth } from '@/utils/auth'
 import { revalidateStorefront } from '@/utils/revalidate'
 import { sanitizeRichText } from '@/utils/sanitize'
+import { readSlugState, rememberPreviousSlug } from '@/utils/slug-history'
 
 export const dynamic = 'force-dynamic'
 
@@ -111,12 +112,16 @@ export async function PUT(request: NextRequest) {
 
     const { id, ...payload } = await request.json()
     if (payload.description !== undefined) payload.description = sanitizeRichText(payload.description)
+    // Managed by the server (slug history) and the database (timestamp)
+    delete payload.previous_slugs
+    delete payload.updated_at
     if (!id) {
       return NextResponse.json({ error: 'Product ID is required' }, { status: 400 })
     }
 
     // Use admin client to bypass RLS policies
     const adminDb = createAdminClient()
+    const before = payload.slug !== undefined ? await readSlugState(adminDb, 'products', id) : null
     const { data, error } = await adminDb
       .from('products')
       .update(payload)
@@ -129,6 +134,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
+    await rememberPreviousSlug(adminDb, 'products', id, before, data?.slug)
     revalidateStorefront()
     return NextResponse.json({ success: true, data })
 

@@ -15,8 +15,9 @@ export async function generateMetadata({ params }: InvoicePageProps) {
   const settings = await getPublicSettings()
   const shortId = formatOrderNumber(id)
   return {
-    title: `Invoice-${shortId} - ${settings.store_name}`,
-    description: `Official order invoice #${shortId} from ${settings.store_name}`
+    title: `Invoice-${shortId}`,
+    description: `Official order invoice #${shortId} from ${settings.store_name}`,
+    robots: { index: false, follow: false }
   }
 }
 

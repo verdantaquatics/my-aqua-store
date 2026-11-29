@@ -64,7 +64,8 @@ export default function RichTextEditor({
   useEffect(() => {
     if (editor && value !== editor.getHTML()) {
       if (!value && editor.getHTML() === '<p></p>') return
-      editor.commands.setContent(value || '')
+      // An outside change (loading a product, resetting a draft) is not a user edit: don't echo it to onChange
+      editor.commands.setContent(value || '', { emitUpdate: false })
     }
   }, [value, editor])
 

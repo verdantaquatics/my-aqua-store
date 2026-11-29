@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/utils/supabase/server'
 import { verifyStaffAuth } from '@/utils/auth'
 import { revalidateStorefront } from '@/utils/revalidate'
+import { readSlugState, rememberPreviousSlug } from '@/utils/slug-history'
 
 export const dynamic = 'force-dynamic'
 
@@ -89,6 +90,7 @@ export async function PUT(request: NextRequest) {
     // Prevent category from being its own parent
     const safeParentId = parent_id === id ? null : (parent_id || null)
 
+    const before = await readSlugState(supabase, 'categories', id)
     const { data, error } = await supabase
       .from('categories')
       .update({
@@ -102,6 +104,7 @@ export async function PUT(request: NextRequest) {
       .single()
 
     if (error) throw error
+    await rememberPreviousSlug(supabase, 'categories', id, before, data?.slug)
     revalidateStorefront()
     return NextResponse.json({ success: true, data })
   } catch (error: any) {

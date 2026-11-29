@@ -11,6 +11,9 @@ import { formatExternalUrl } from '@/utils/url'
 import { THEME_PALETTES } from '@/utils/theme'
 import { formatGoogleMapsEmbedUrl } from '@/utils/map'
 import { describeDeliveryCharges } from '@/utils/delivery'
+import { POLICIES, defaultPolicyHtml } from '@/utils/policies'
+import { defaultCheckoutLabel, CHECKOUT_LABEL_FIELDS } from '@/utils/checkout-labels'
+import dynamic from 'next/dynamic'
 import ImageUploader from '@/components/ImageUploader'
 import HeroLinkPicker from '@/components/HeroLinkPicker'
 import AdminSidebar from '@/components/AdminSidebar'
@@ -21,6 +24,12 @@ import {
   Share2, MessageCircle, Globe, Smartphone, X, Clock, Send, Loader2, Code, ShieldCheck, CheckCircle2
 } from 'lucide-react'
 import axios from 'axios'
+
+// The editor is heavy; only load it when the Policies tab is opened
+const RichTextEditor = dynamic(() => import('@/components/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-40 rounded-lg border border-slate-200 bg-slate-50 animate-pulse" />
+})
 
 interface AdminSettingsClientProps {
   initialSettings: StoreSettings
@@ -33,7 +42,7 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
   const { updateClientSettings, categories: storeCategories } = useStore()
 
   const [settings, setSettings] = useState<StoreSettings>(initialSettings)
-  const [activeTab, setActiveTab] = useState<'branding' | 'hero' | 'collections' | 'payment' | 'shipping' | 'emails' | 'tracking' | 'about'>('branding')
+  const [activeTab, setActiveTab] = useState<'branding' | 'hero' | 'collections' | 'payment' | 'shipping' | 'emails' | 'tracking' | 'about' | 'seo'>('branding')
   const [saving, setSaving] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -243,6 +252,15 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
                 }`}
             >
               <Info className="h-4 w-4" /> About & Contact
+            </button>
+            <button
+              onClick={() => setActiveTab('seo')}
+              className={`flex items-center gap-2 py-3 px-4 text-xs font-bold border-b-2 whitespace-nowrap transition ${activeTab === 'seo'
+                ? 'border-brand-600 text-brand-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+                }`}
+            >
+              <Globe className="h-4 w-4" /> SEO & Policies
             </button>
           </div>
 
@@ -472,6 +490,44 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
                       onChange={(e) => setSettings({ ...settings, hero_description: e.target.value })}
                       placeholder="Describe your shop's mission and value proposition..."
                       className="w-full rounded border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-500"
+                    />
+                  </div>
+
+                  {/* Bangla versions (shown when a visitor switches the site to Bangla) */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+                    <div>
+                      <p className="text-xs font-bold text-slate-700 uppercase">Bangla Hero Text (বাংলা)</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Shown when visitors switch the site to Bangla. Leave a field empty to show the English text.</p>
+                    </div>
+                    <input
+                      type="text"
+                      value={settings.hero_badge_text_bn || ''}
+                      onChange={(e) => setSettings({ ...settings, hero_badge_text_bn: e.target.value })}
+                      placeholder="ব্যাজ টেক্সট (যেমন: প্রিমিয়াম অ্যাকোয়াস্কেপিং শপ)"
+                      className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-brand-500"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={settings.hero_title_bn || ''}
+                        onChange={(e) => setSettings({ ...settings, hero_title_bn: e.target.value })}
+                        placeholder="প্রধান শিরোনাম"
+                        className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-brand-500"
+                      />
+                      <input
+                        type="text"
+                        value={settings.hero_subtitle_bn || ''}
+                        onChange={(e) => setSettings({ ...settings, hero_subtitle_bn: e.target.value })}
+                        placeholder="উপশিরোনাম"
+                        className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-brand-500"
+                      />
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={settings.hero_description_bn || ''}
+                      onChange={(e) => setSettings({ ...settings, hero_description_bn: e.target.value })}
+                      placeholder="বিবরণ"
+                      className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-brand-500"
                     />
                   </div>
 
@@ -1262,6 +1318,164 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
                 </div>
               </div>
 
+              {/* Checkout payment labels (what customers read when choosing how to pay) */}
+              <div className="space-y-4 pt-6 border-t border-slate-200">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <ShieldCheck className="h-4 w-4 text-brand-600" /> Checkout Payment Labels
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    The names and explanations customers see for each payment option. Leave a field empty to use the default shown in grey.
+                    You can write <code className="font-mono bg-slate-100 px-1 rounded">{'{delivery}'}</code> (delivery charge),{' '}
+                    <code className="font-mono bg-slate-100 px-1 rounded">{'{balance}'}</code> (product total) and{' '}
+                    <code className="font-mono bg-slate-100 px-1 rounded">{'{total}'}</code> (order total); they are replaced with the amounts.
+                  </p>
+                </div>
+                <div className="space-y-4">
+                  {CHECKOUT_LABEL_FIELDS.map((field) => (
+                    <div key={field.key} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-2">
+                      <div>
+                        <span className="text-xs font-bold text-slate-800 block">{field.label}</span>
+                        {field.hint && <span className="text-[11px] text-slate-500 block">{field.hint}</span>}
+                      </div>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        {(['en', 'bn'] as const).map((lang) => {
+                          const name = `${field.key}_${lang}` as const
+                          const value = settings.checkout_labels?.[name] || ''
+                          const placeholder = defaultCheckoutLabel(field.key, lang, { prepayDelivery: settings.cod_prepay_delivery !== false })
+                          const onChange = (v: string) =>
+                            setSettings({ ...settings, checkout_labels: { ...(settings.checkout_labels || {}), [name]: v } })
+                          return (
+                            <div key={lang}>
+                              <span className="text-[10px] font-bold text-slate-500 uppercase">{lang === 'en' ? 'English' : 'বাংলা'}</span>
+                              {field.multiline ? (
+                                <textarea
+                                  rows={2}
+                                  value={value}
+                                  onChange={(e) => onChange(e.target.value)}
+                                  placeholder={placeholder}
+                                  className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-brand-500"
+                                />
+                              ) : (
+                                <input
+                                  type="text"
+                                  value={value}
+                                  onChange={(e) => onChange(e.target.value)}
+                                  placeholder={placeholder}
+                                  className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-brand-500"
+                                />
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* TAB: SEO & POLICIES */}
+          {activeTab === 'seo' && (
+            <div className="bg-white rounded-b-lg border border-t-0 border-slate-200 p-6 space-y-8 shadow-sm">
+              {/* Home page search listing */}
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <Globe className="h-4 w-4 text-brand-600" /> Google Search Listing (Home Page)
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    How your home page appears on Google. Product and category pages get their own titles and descriptions automatically from their names, prices and descriptions.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Home Page Title <span className="font-normal normal-case text-slate-500">({(settings.seo_home_title || '').length}/60 recommended)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={settings.seo_home_title || ''}
+                    onChange={(e) => setSettings({ ...settings, seo_home_title: e.target.value })}
+                    placeholder={`${settings.store_name} - Aquarium Plants, Aquascaping & Fish Supplies in Bangladesh`}
+                    className="w-full rounded border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Home Page Description <span className="font-normal normal-case text-slate-500">({(settings.seo_home_description || '').length}/155 recommended)</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    maxLength={320}
+                    value={settings.seo_home_description || ''}
+                    onChange={(e) => setSettings({ ...settings, seo_home_description: e.target.value })}
+                    placeholder={`Buy live aquarium plants, moss, aquasoil, hardscape, CO2, lighting, filters and fish care online in Bangladesh. ${settings.store_name} delivers nationwide with cash on delivery.`}
+                    className="w-full rounded border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-[11px] text-slate-600 space-y-1">
+                  <p className="font-bold text-slate-800">Search engine files (automatic)</p>
+                  <p>
+                    <a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" className="text-brand-700 font-semibold hover:underline">/sitemap.xml</a>{' '}
+                    lists every visible product and category and updates by itself.{' '}
+                    <a href="/robots.txt" target="_blank" rel="noopener noreferrer" className="text-brand-700 font-semibold hover:underline">/robots.txt</a>{' '}
+                    points search engines to it. Submit the sitemap once in Google Search Console.
+                  </p>
+                  <p>Renaming a product or category link (slug) keeps the old address working: it redirects to the new one automatically.</p>
+                </div>
+              </div>
+
+              {/* Policy pages */}
+              <div className="space-y-4 pt-6 border-t border-slate-200">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <ShieldCheck className="h-4 w-4 text-brand-600" /> Policy Pages
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Linked in the footer and at checkout. Until you edit a page it shows a starting draft (below). Please read each draft and adjust it to how your shop really works.
+                  </p>
+                </div>
+                {POLICIES.map((policy) => {
+                  const value = (settings as any)[policy.column] as string
+                  const usingDraft = !value || !value.trim()
+                  return (
+                    <div key={policy.key} className="rounded-xl border border-slate-200 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-900">{policy.title}</span>
+                          <a href={policy.path} target="_blank" rel="noopener noreferrer" className="text-[11px] text-brand-700 font-semibold hover:underline flex items-center gap-0.5">
+                            {policy.path} <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                        {usingDraft ? (
+                          <span className="text-[10px] font-bold uppercase rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5">Draft - review me</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm(`Discard your ${policy.title} text and go back to the built-in draft?`)) {
+                                setSettings({ ...settings, [policy.column]: '' })
+                              }
+                            }}
+                            className="text-[11px] font-semibold text-slate-500 hover:text-red-600"
+                          >
+                            Reset to draft
+                          </button>
+                        )}
+                      </div>
+                      <RichTextEditor
+                        key={policy.key}
+                        value={usingDraft ? defaultPolicyHtml(policy.key, settings) : value}
+                        onChange={(html) => setSettings((prev) => ({ ...prev, [policy.column]: html }))}
+                        placeholder={`Write your ${policy.title.toLowerCase()}...`}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           )}
 
@@ -2432,17 +2646,17 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
                   {/* Google Site Verification */}
                   <div className="pt-2 border-t border-slate-200/60">
                     <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                      Google Search Console Site Verification Tag
+                      Google Search Console Site Verification
                     </label>
                     <input
                       type="text"
                       value={settings.google_site_verification || ''}
                       onChange={(e) => setSettings({ ...settings, google_site_verification: e.target.value })}
-                      placeholder="e.g. google-site-verification token or meta code"
+                      placeholder='Paste the whole <meta name="google-site-verification" …> tag or just the code'
                       className="w-full rounded border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-500 bg-white font-mono"
                     />
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Enables ownership verification in Google Search Console for SEO performance.
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      In Search Console choose the "HTML tag" method and paste it here; only the code is kept. Then verify and submit /sitemap.xml.
                     </p>
                   </div>
                 </div>

@@ -55,6 +55,28 @@ ALTER TABLE public.products ADD COLUMN IF NOT EXISTS old_price NUMERIC(10, 2) DE
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS variations JSONB DEFAULT '{"options": []}'::JSONB;
 CREATE INDEX IF NOT EXISTS idx_products_category_id ON public.products(category_id);
 CREATE INDEX IF NOT EXISTS idx_products_slug ON public.products(slug);
+-- V9: old slugs (301 to the current URL after a rename) and last-modified time for the sitemap
+ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS previous_slugs TEXT[] DEFAULT '{}';
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS previous_slugs TEXT[] DEFAULT '{}';
+CREATE INDEX IF NOT EXISTS idx_categories_previous_slugs ON public.categories USING GIN (previous_slugs);
+CREATE INDEX IF NOT EXISTS idx_products_previous_slugs ON public.products USING GIN (previous_slugs);
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+CREATE OR REPLACE FUNCTION public.set_products_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_products_updated_at ON public.products;
+CREATE TRIGGER trg_products_updated_at
+  BEFORE UPDATE ON public.products
+  FOR EACH ROW EXECUTE FUNCTION public.set_products_updated_at();
 
 -- 4. CREATE ORDERS TABLE
 CREATE TABLE IF NOT EXISTS public.orders (
@@ -260,6 +282,18 @@ ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS showcase_overlay_opac
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS show_all_products BOOLEAN DEFAULT FALSE;
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS protect_images BOOLEAN DEFAULT TRUE;
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS watermark_image_url TEXT DEFAULT '';
+-- V9: policy pages, editable checkout labels, Bangla hero texts
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS policy_refund TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS policy_terms TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS policy_privacy TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS policy_shipping TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS checkout_labels JSONB DEFAULT '{}'::JSONB;
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS hero_badge_text_bn TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS hero_title_bn TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS hero_subtitle_bn TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS hero_description_bn TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS seo_home_title TEXT DEFAULT '';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS seo_home_description TEXT DEFAULT '';
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS about_quality_title TEXT DEFAULT '';
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS about_quality_desc TEXT DEFAULT '';
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS about_delivery_title TEXT DEFAULT '';

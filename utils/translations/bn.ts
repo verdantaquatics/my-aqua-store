@@ -110,9 +110,9 @@ export const bn = {
   },
   checkout: {
     checkout: 'চেকআউট ও ডেলিভারি তথ্য',
-    step_customer: '১. আপনার তথ্য',
-    step_delivery: '২. ডেলিভারি গন্তব্য',
-    step_payment: '৩. পেমেন্ট পদ্ধতি',
+    step_customer: 'আপনার তথ্য',
+    step_delivery: 'ডেলিভারি গন্তব্য',
+    step_payment: 'পেমেন্ট পদ্ধতি',
     full_name: 'আপনার নাম',
     full_name_placeholder: 'আপনার পুরো নাম লিখুন',
     phone_number: 'মোবাইল নম্বর',

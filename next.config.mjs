@@ -19,6 +19,12 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  async redirects() {
+    return [
+      // The built-in Featured category duplicated the /featured page (audit: duplicate URLs)
+      { source: '/category/featured', destination: '/featured', permanent: true },
+    ];
+  },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }];
   },
@@ -29,7 +35,18 @@ const nextConfig = {
         protocol: 'https',
         hostname: '*.supabase.co',
       },
+      // Default hero / placeholder images
+      {
+        protocol: 'https',
+        hostname: 'images.unsplash.com',
+      },
     ],
+    // Uploaded files get a unique timestamped name, so a resized copy never goes stale:
+    // cache it for 31 days instead of re-optimizing it every hour
+    minimumCacheTTL: 2678400,
+    // Phone-heavy traffic: keep the generated widths to the ones the layouts actually use
+    deviceSizes: [640, 750, 828, 1080, 1280, 1920],
+    imageSizes: [64, 96, 128, 256, 384],
   },
 };
 

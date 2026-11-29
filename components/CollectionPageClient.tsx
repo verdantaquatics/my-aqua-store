@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect, Suspense } from 'react'
 import Link from 'next/link'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Search, Filter } from 'lucide-react'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
@@ -33,6 +34,16 @@ interface Category {
   slug: string
 }
 
+// Reads ?q= (navbar search, shared links). Inside Suspense so the page itself stays cached on the CDN.
+function QueryParamSync({ current, onQuery }: { current: string; onQuery: (query: string) => void }) {
+  const searchParams = useSearchParams()
+  const q = searchParams.get('q') || ''
+  useEffect(() => {
+    if (q && q !== current) onQuery(q)
+  }, [q])
+  return null
+}
+
 interface CollectionPageClientProps {
   title: string
   subtitle: string
@@ -57,12 +68,25 @@ export default function CollectionPageClient({
   products,
   categories
 }: CollectionPageClientProps) {
-  const { isBangla } = useLanguage()
+  const { isBangla, toBengaliDigits } = useLanguage()
   const title = isBangla && titleBn ? titleBn : titleEn
   const subtitle = isBangla && subtitleBn ? subtitleBn : subtitleEn
   const badgeText = isBangla && badgeTextBn ? badgeTextBn : badgeTextEn
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [cartDrawerOpen, setCartDrawerOpen] = useState<boolean>(false)
+  const pathname = usePathname()
+
+  // Mirror the search in the address bar (?q=) so results can be shared and survive a reload
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const query = searchQuery.trim()
+      const url = query ? `${pathname}?q=${encodeURIComponent(query)}` : pathname
+      if (`${window.location.pathname}${window.location.search}` !== url) {
+        window.history.replaceState(window.history.state, '', url)
+      }
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [searchQuery, pathname])
 
   const visibleProducts = products.filter((p) => !p.is_hidden)
 
@@ -74,6 +98,9 @@ export default function CollectionPageClient({
 
   return (
     <div className="flex flex-col min-h-screen">
+      <Suspense fallback={null}>
+        <QueryParamSync current={searchQuery} onQuery={setSearchQuery} />
+      </Suspense>
       <Navbar onCartToggle={() => setCartDrawerOpen(true)} />
 
       {/* COLLECTION HEADER */}
@@ -103,13 +130,16 @@ export default function CollectionPageClient({
         {/* Search & Count Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-200">
           <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">
-            Showing {filteredProducts.length} Items in this collection
+            {searchQuery.trim()
+              ? (isBangla ? `"${searchQuery.trim()}" এর জন্য ${toBengaliDigits(filteredProducts.length)} টি পণ্য` : `${filteredProducts.length} results for "${searchQuery.trim()}"`)
+              : (isBangla ? `এই কালেকশনে ${toBengaliDigits(filteredProducts.length)} টি পণ্য` : `Showing ${filteredProducts.length} items in this collection`)}
           </p>
 
           <div className="relative w-full sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
-              type="text"
+              type="search"
+              aria-label={isBangla ? 'পণ্য খুঁজুন' : 'Search products'}
               placeholder={isBangla ? 'এই কালেকশনে খুঁজুন...' : 'Search within collection...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}

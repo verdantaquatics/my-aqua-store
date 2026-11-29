@@ -116,7 +116,52 @@ export interface StoreSettings {
   show_trending: boolean
   auto_best_seller: boolean
   auto_trending: boolean
+  // Bangla versions of the home hero texts (empty = show the English text)
+  hero_badge_text_bn: string
+  hero_title_bn: string
+  hero_subtitle_bn: string
+  hero_description_bn: string
+  // Admin-editable checkout payment labels (empty = built-in default)
+  checkout_labels: CheckoutLabels
+  // Google search result title / description for the home page (empty = built-in default)
+  seo_home_title: string
+  seo_home_description: string
+  // Policy pages (rich text HTML). Empty = the built-in draft from utils/policies.ts
+  policy_refund: string
+  policy_terms: string
+  policy_privacy: string
+  policy_shipping: string
   updated_at?: string
+}
+
+export const CHECKOUT_LABEL_KEYS = [
+  'cod_title',
+  'cod_desc',
+  'bkash_personal_title',
+  'bkash_personal_desc',
+  'bkash_title',
+  'bkash_desc',
+  'secure_badge'
+] as const
+
+export type CheckoutLabelKey = typeof CHECKOUT_LABEL_KEYS[number]
+/** e.g. { cod_title_en: '...', cod_title_bn: '...' } */
+export type CheckoutLabels = Partial<Record<`${CheckoutLabelKey}_${'en' | 'bn'}`, string>>
+
+/** Keep only known label keys with short plain-text values */
+export function normalizeCheckoutLabels(input: unknown): CheckoutLabels {
+  const out: CheckoutLabels = {}
+  if (!input || typeof input !== 'object') return out
+  for (const key of CHECKOUT_LABEL_KEYS) {
+    for (const lang of ['en', 'bn'] as const) {
+      const field = `${key}_${lang}` as const
+      const value = (input as Record<string, unknown>)[field]
+      if (typeof value === 'string' && value.trim()) {
+        out[field] = value.replace(/[<>]/g, '').trim().slice(0, 300)
+      }
+    }
+  }
+  return out
 }
 
 export interface PublicStoreSettings {
@@ -188,6 +233,11 @@ export interface PublicStoreSettings {
   show_trending: boolean
   auto_best_seller: boolean
   auto_trending: boolean
+  hero_badge_text_bn: string
+  hero_title_bn: string
+  hero_subtitle_bn: string
+  hero_description_bn: string
+  checkout_labels: CheckoutLabels
 }
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -282,7 +332,18 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   show_best_seller: true,
   show_trending: true,
   auto_best_seller: true,
-  auto_trending: true
+  auto_trending: true,
+  hero_badge_text_bn: '',
+  hero_title_bn: '',
+  hero_subtitle_bn: '',
+  hero_description_bn: '',
+  checkout_labels: {},
+  seo_home_title: '',
+  seo_home_description: '',
+  policy_refund: '',
+  policy_terms: '',
+  policy_privacy: '',
+  policy_shipping: ''
 }
 
 // In-memory caching for server requests (TTL: 30 seconds)
@@ -377,7 +438,18 @@ export async function getStoreSettings(forceFresh = false): Promise<StoreSetting
       show_best_seller: data.show_best_seller !== undefined ? Boolean(data.show_best_seller) : DEFAULT_SETTINGS.show_best_seller,
       show_trending: data.show_trending !== undefined ? Boolean(data.show_trending) : DEFAULT_SETTINGS.show_trending,
       auto_best_seller: data.auto_best_seller !== undefined ? Boolean(data.auto_best_seller) : DEFAULT_SETTINGS.auto_best_seller,
-      auto_trending: data.auto_trending !== undefined ? Boolean(data.auto_trending) : DEFAULT_SETTINGS.auto_trending
+      auto_trending: data.auto_trending !== undefined ? Boolean(data.auto_trending) : DEFAULT_SETTINGS.auto_trending,
+      hero_badge_text_bn: data.hero_badge_text_bn ?? '',
+      hero_title_bn: data.hero_title_bn ?? '',
+      hero_subtitle_bn: data.hero_subtitle_bn ?? '',
+      hero_description_bn: data.hero_description_bn ?? '',
+      checkout_labels: normalizeCheckoutLabels(data.checkout_labels),
+      seo_home_title: data.seo_home_title ?? '',
+      seo_home_description: data.seo_home_description ?? '',
+      policy_refund: data.policy_refund ?? '',
+      policy_terms: data.policy_terms ?? '',
+      policy_privacy: data.policy_privacy ?? '',
+      policy_shipping: data.policy_shipping ?? ''
     }
     cachedSettings = resolved
     cacheTimestamp = now
@@ -457,7 +529,12 @@ export async function getPublicSettings(): Promise<PublicStoreSettings> {
     show_best_seller: full.show_best_seller,
     show_trending: full.show_trending,
     auto_best_seller: full.auto_best_seller,
-    auto_trending: full.auto_trending
+    auto_trending: full.auto_trending,
+    hero_badge_text_bn: full.hero_badge_text_bn,
+    hero_title_bn: full.hero_title_bn,
+    hero_subtitle_bn: full.hero_subtitle_bn,
+    hero_description_bn: full.hero_description_bn,
+    checkout_labels: full.checkout_labels
   }
 }
 

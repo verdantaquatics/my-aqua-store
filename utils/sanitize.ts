@@ -11,7 +11,16 @@ const RICH_TEXT_OPTIONS: sanitizeHtml.IOptions = {
   },
   allowedSchemes: ['http', 'https', 'mailto', 'tel'],
   transformTags: {
-    a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer nofollow' })
+    // External links get nofollow; links to our own pages ("/category/…") stay followable for SEO
+    a: (tagName, attribs) => {
+      const href = String(attribs.href || '')
+      const internal = href.startsWith('/') && !href.startsWith('//')
+      const { rel: _rel, ...rest } = attribs
+      return {
+        tagName,
+        attribs: internal ? rest : { ...rest, rel: 'noopener noreferrer nofollow' }
+      }
+    }
   }
 }
 

@@ -65,7 +65,8 @@ export default function TrackingScripts({ settings }: TrackingScriptsProps) {
         <>
           <Script
             id="meta-pixel"
-            strategy="afterInteractive"
+            // Ad pixels load once the page has finished loading, so they never delay the first paint
+            strategy="lazyOnload"
             dangerouslySetInnerHTML={{
               __html: `
                 !function(f,b,e,v,n,t,s)
@@ -122,7 +123,8 @@ export default function TrackingScripts({ settings }: TrackingScriptsProps) {
       {tiktok_pixel_id && tiktok_pixel_id.trim() && (
         <Script
           id="tiktok-pixel"
-          strategy="afterInteractive"
+          // Ad pixels load once the page has finished loading, so they never delay the first paint
+          strategy="lazyOnload"
           dangerouslySetInnerHTML={{
             __html: `
               !function (w, d, t) {

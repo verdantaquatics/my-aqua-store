@@ -3,6 +3,8 @@
 import React, { useState } from 'react'
 import { Copy, Check, AlertCircle, X, Loader2, QrCode, Smartphone, ArrowRight } from 'lucide-react'
 import { useLanguage } from '@/context/LanguageContext'
+import { useStore } from '@/context/StoreContext'
+import { resolveCheckoutLabel } from '@/utils/checkout-labels'
 
 interface BkashPersonalModalProps {
   isOpen: boolean
@@ -26,6 +28,7 @@ export default function BkashPersonalModal({
   isLoading
 }: BkashPersonalModalProps) {
   const { t, isBangla, toBengaliDigits } = useLanguage()
+  const { settings } = useStore()
   const [copied, setCopied] = useState(false)
   const [senderNumber, setSenderNumber] = useState('')
   const [transactionId, setTransactionId] = useState('')
@@ -91,10 +94,10 @@ export default function BkashPersonalModal({
             </div>
             <div>
               <h3 className="font-bold text-base tracking-tight leading-tight">
-                {isBangla ? 'বিকাশ সেন্ড মানি (পার্সোনাল)' : 'bKash Send Money (Personal)'}
+                {resolveCheckoutLabel(settings.checkout_labels, 'bkash_personal_title', isBangla ? 'bn' : 'en', { prepayDelivery: settings.cod_prepay_delivery !== false })}
               </h3>
               <p className="text-[11px] text-pink-100 font-medium">
-                {isBangla ? 'ব্যক্তিগত বিকাশ নম্বরে টাকা পাঠিয়ে তথ্য দিন' : 'Send money to personal bKash & provide details to verify'}
+                {isBangla ? 'আমাদের বিকাশ নম্বরে টাকা পাঠিয়ে ট্রানজেকশন আইডি দিন' : 'Send money to our bKash number, then enter the transaction details'}
               </p>
             </div>
           </div>

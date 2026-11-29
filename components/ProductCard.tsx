@@ -2,11 +2,13 @@
 
 import React, { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { ShoppingBag, Eye, X, Check, ArrowRight, Heart } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { useCustomer } from '@/context/CustomerContext'
 import { useLanguage } from '@/context/LanguageContext'
-import { resolveVariantSelection } from '@/utils/variations'
+import { resolveVariantSelection, isProductAvailable } from '@/utils/variations'
+import { firstPhoto } from '@/utils/media'
 import { htmlToPlainText } from '@/utils/product-columns'
 
 export interface VariationValue {
@@ -121,7 +123,8 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
       const initial: Record<string, string> = {}
       parsedOptions.forEach((opt) => {
         if (opt.values.length > 0) {
-          initial[opt.name] = opt.values[0].label
+          // Start on the first value that's still in stock
+          initial[opt.name] = (opt.values.find((v) => v.stock > 0) || opt.values[0]).label
         }
       })
       setSelectedVariations(initial)
@@ -155,6 +158,12 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
 
   const currentStock = getSelectedStock()
 
+  // Sold out when there's no stock or every value of an option (size, colour…) is sold out
+  const isAvailable = isProductAvailable(product)
+  // Only a real reduction counts as a discount (old price equal to or below the price is a data slip)
+  const hasDiscount = Number(product.old_price || 0) > Number(product.price)
+  const cardImage = firstPhoto(product.images, 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5')
+
   // Handle Cart Button Click
   const handleCartButtonClick = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -169,7 +178,7 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
         name: product.name,
         slug: product.slug,
         price: Number(product.price),
-        image: product.images[0] || 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5',
+        image: cardImage,
         selectedVariations: {}
       }, 1)
       if (onAddToCartSuccess) onAddToCartSuccess()
@@ -187,7 +196,7 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
       name: product.name,
       slug: product.slug,
       price: variant.price,
-      image: variant.image || product.images[0] || 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5',
+      image: variant.image || cardImage,
       selectedVariations
     }, 1)
 
@@ -213,22 +222,23 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
       
       {/* Image wrapper */}
       <Link href={`/product/${product.slug}`} className="relative aspect-square w-full overflow-hidden rounded-t-xl sm:rounded-t-2xl bg-white block">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={product.images[0] || 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5'}
+        {/* Resized per screen (2 columns on phones, 4 on desktop) instead of the full upload */}
+        <Image
+          src={cardImage}
           alt={product.name}
-          loading="lazy"
-          decoding="async"
-          className="h-full w-full object-contain object-center p-2 group-hover:scale-105 transition-transform duration-500"
+          fill
+          sizes="(max-width: 1024px) 50vw, 300px"
+          quality={70}
+          className="object-contain object-center p-2 group-hover:scale-105 transition-transform duration-500"
         />
-        
-        {product.old_price && product.old_price > 0 ? (
-          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 rounded-full bg-red-600 px-1.5 py-0.5 sm:px-2 sm:py-0.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-white shadow">
+
+        {hasDiscount ? (
+          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 rounded-full bg-red-600 px-1.5 py-0.5 sm:px-2 sm:py-0.5 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white shadow">
             {t('product.discount')}
           </span>
         ) : null}
 
-        {product.stock <= 0 && (
+        {!isAvailable && (
           <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center">
             <span className="bg-white/95 text-slate-900 font-black text-[10px] sm:text-xs px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full uppercase tracking-wider shadow">
               {t('product.out_of_stock')}
@@ -241,7 +251,8 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
           type="button"
           onClick={handleWishlistClick}
           className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white/90 backdrop-blur-sm text-slate-500 hover:text-pink-600 hover:bg-white transition shadow-md"
-          aria-label="Save to wishlist"
+          aria-label={isFavorited ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+          aria-pressed={isFavorited}
           title={isFavorited ? 'Remove from wishlist' : 'Add to wishlist'}
         >
           <Heart className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isFavorited ? 'fill-pink-600 text-pink-600' : ''}`} />
@@ -257,7 +268,7 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
 
       {/* Body Info */}
       <div className="flex flex-1 flex-col p-2.5 sm:p-4">
-        <p className="text-[9px] sm:text-[10px] font-bold text-brand-600 tracking-wider uppercase mb-0.5 sm:mb-1 truncate">
+        <p className="text-[11px] sm:text-xs font-bold text-brand-700 tracking-wider uppercase mb-0.5 sm:mb-1 truncate">
           {categoryName}
         </p>
 
@@ -278,8 +289,8 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
         {/* Price & Action button bar */}
         <div className="mt-2.5 sm:mt-4 flex items-center justify-between pt-2 border-t border-slate-100">
           <div className="flex flex-col justify-center">
-            {product.old_price && product.old_price > 0 ? (
-              <span className="text-[10px] sm:text-xs text-slate-400 line-through font-medium leading-none mb-0.5">
+            {hasDiscount ? (
+              <span className="text-[11px] sm:text-xs text-slate-500 line-through font-medium leading-none mb-0.5">
                 ৳{Number(product.old_price).toLocaleString()}
               </span>
             ) : null}
@@ -295,23 +306,25 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
               href={`/product/${product.slug}`}
               className="flex items-center gap-1 sm:gap-1.5 p-1.5 sm:px-2.5 sm:py-2 rounded-lg sm:rounded-xl border border-slate-200 text-slate-600 hover:text-brand-600 hover:border-brand-300 hover:bg-brand-50/50 text-[11px] sm:text-xs font-bold transition-colors"
               title={t('product.view_product')}
+              aria-label={`${t('product.view_product')}: ${product.name}`}
             >
-              <Eye className="h-3.5 w-3.5" />
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">{t('common.view')}</span>
             </Link>
 
             {/* 2. Add To Cart Button */}
-            {product.stock > 0 ? (
+            {isAvailable ? (
               <button
                 type="button"
                 onClick={handleCartButtonClick}
+                aria-label={`${t('product.add_to_cart')}: ${product.name}`}
                 className="flex items-center gap-1 rounded-lg sm:rounded-xl bg-brand-600 hover:bg-brand-500 text-white px-2 py-1.5 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-bold shadow-sm transition-all active:scale-95"
               >
-                <ShoppingBag className="h-3.5 w-3.5" />
-                <span className="hidden xs:inline sm:inline">{t('nav.cart')}</span>
+                <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('nav.cart')}</span>
               </button>
             ) : (
-              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-red-500 bg-red-50 px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-xl border border-red-100">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-red-600 bg-red-50 px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-xl border border-red-100">
                 {t('product.out_of_stock')}
               </span>
             )}
@@ -334,7 +347,7 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-black text-slate-900 uppercase tracking-wide">{t('product.options')}</span>
-                    <span className="text-[10px] font-bold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">{t('product.select_variant')}</span>
+                    <span className="text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">{t('product.select_variant')}</span>
                   </div>
                   <button
                     type="button"
@@ -342,7 +355,8 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
                       e.stopPropagation()
                       setShowVariantModal(false)
                     }}
-                    className="p-1 text-slate-400 hover:text-slate-700 rounded-lg"
+                    className="p-1 text-slate-500 hover:text-slate-700 rounded-lg"
+                    aria-label="Close"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -364,6 +378,8 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
                             <button
                               key={val.label}
                               type="button"
+                              disabled={isOutOfStock && !isSelected}
+                              aria-pressed={isSelected}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 setSelectedVariations((prev) => ({ ...prev, [opt.name]: val.label }))

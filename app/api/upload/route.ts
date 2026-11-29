@@ -62,9 +62,19 @@ export async function POST(request: NextRequest) {
       // Continue if already exists or permission restricted
     }
 
-    // Sanitize filename
-    const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_').toLowerCase()
-    const filePath = `${folder}/${Date.now()}-${cleanName}`
+    // Name the file after what it shows (e.g. the product name), never the original
+    // filename: downloaded photos carried other shops' names into our image URLs
+    const extension = (file.name.match(/\.([a-z0-9]{2,5})$/i)?.[1] || file.type.split('/')[1] || 'bin')
+      .toLowerCase()
+      .replace('quicktime', 'mov')
+      .replace('jpeg', 'jpg')
+    const baseName = String(formData.get('name') || '')
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+      .slice(0, 60) || folder.replace(/s$/, '') || 'image'
+    const filePath = `${folder}/${baseName}-${Date.now()}.${extension}`
 
     // ArrayBuffer to buffer
     const arrayBuffer = await file.arrayBuffer()

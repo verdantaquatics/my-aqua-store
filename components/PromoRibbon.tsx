@@ -22,6 +22,8 @@ interface PromoRibbonProps {
 
 export default function PromoRibbon({ ribbon }: PromoRibbonProps) {
   const [isVisible, setIsVisible] = useState(false)
+  // Phones show one line; tapping the text reveals the rest (a long notice used to fill ~13% of the screen)
+  const [expanded, setExpanded] = useState(false)
 
   useEffect(() => {
     if (!ribbon || !ribbon.is_active || !ribbon.message) return
@@ -53,11 +55,18 @@ export default function PromoRibbon({ ribbon }: PromoRibbonProps) {
         <div className="flex-1 flex items-center justify-center text-center gap-2 pr-6">
           <Sparkles className="h-3.5 w-3.5 text-yellow-300 flex-shrink-0 animate-pulse" />
           {ribbon.link_url ? (
-            <Link href={ribbon.link_url} className="hover:underline flex items-center gap-1.5 font-bold">
-              <span>{ribbon.message}</span>
+            <Link href={ribbon.link_url} className="hover:underline flex items-center gap-1.5 font-bold min-w-0">
+              <span className="line-clamp-1 sm:line-clamp-none">{ribbon.message}</span>
             </Link>
           ) : (
-            <span className="font-bold">{ribbon.message}</span>
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              className={`font-bold min-w-0 text-center ${expanded ? '' : 'line-clamp-1'} sm:line-clamp-none sm:cursor-text`}
+            >
+              {ribbon.message}
+            </button>
           )}
         </div>
 

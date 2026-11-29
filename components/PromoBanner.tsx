@@ -109,7 +109,7 @@ export default function PromoBanner({ banner }: PromoBannerProps) {
         {(banner.title || banner.link_url) && (
           <div className="p-4 bg-white flex items-center justify-between gap-3 border-t border-slate-100">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-brand-600 text-xs font-bold uppercase tracking-wider">
+              <div className="flex items-center gap-1.5 text-brand-700 text-xs font-bold uppercase tracking-wider">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>{isBangla ? 'বিশেষ অফার' : 'Special Promotion'}</span>
               </div>

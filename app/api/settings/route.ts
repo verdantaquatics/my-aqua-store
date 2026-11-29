@@ -6,11 +6,14 @@ import {
   StoreSettings,
   SECRET_SETTING_KEYS,
   isMaskedSecret,
-  maskSecretSettings
+  maskSecretSettings,
+  normalizeCheckoutLabels
 } from '@/utils/settings'
 import { formatExternalUrl, safeSiteLink } from '@/utils/url'
 import { verifyStaffAuth } from '@/utils/auth'
 import { revalidateStorefront } from '@/utils/revalidate'
+import { extractVerificationToken } from '@/utils/seo'
+import { sanitizeRichText } from '@/utils/sanitize'
 
 export const dynamic = 'force-dynamic'
 
@@ -122,10 +125,10 @@ export async function PUT(request: NextRequest) {
       meta_pixel_id: body.meta_pixel_id !== undefined ? body.meta_pixel_id.trim() : current.meta_pixel_id,
       meta_conversions_api_token: body.meta_conversions_api_token !== undefined ? body.meta_conversions_api_token.trim() : current.meta_conversions_api_token,
       meta_test_event_code: body.meta_test_event_code !== undefined ? body.meta_test_event_code.trim() : current.meta_test_event_code,
-      meta_domain_verification: body.meta_domain_verification !== undefined ? body.meta_domain_verification.trim() : current.meta_domain_verification,
+      meta_domain_verification: body.meta_domain_verification !== undefined ? extractVerificationToken(body.meta_domain_verification) : current.meta_domain_verification,
       google_analytics_id: body.google_analytics_id !== undefined ? body.google_analytics_id.trim() : current.google_analytics_id,
       google_tag_manager_id: body.google_tag_manager_id !== undefined ? body.google_tag_manager_id.trim() : current.google_tag_manager_id,
-      google_site_verification: body.google_site_verification !== undefined ? body.google_site_verification.trim() : current.google_site_verification,
+      google_site_verification: body.google_site_verification !== undefined ? extractVerificationToken(body.google_site_verification) : current.google_site_verification,
       tiktok_pixel_id: body.tiktok_pixel_id !== undefined ? body.tiktok_pixel_id.trim() : current.tiktok_pixel_id,
       tiktok_events_api_token: body.tiktok_events_api_token !== undefined ? body.tiktok_events_api_token.trim() : current.tiktok_events_api_token,
       custom_head_scripts: body.custom_head_scripts !== undefined ? body.custom_head_scripts : current.custom_head_scripts,
@@ -154,6 +157,17 @@ export async function PUT(request: NextRequest) {
       delivery_charge_flat: body.delivery_charge_flat !== undefined
         ? Math.max(0, Number(body.delivery_charge_flat) || 0)
         : current.delivery_charge_flat,
+      hero_badge_text_bn: body.hero_badge_text_bn !== undefined ? String(body.hero_badge_text_bn) : current.hero_badge_text_bn,
+      hero_title_bn: body.hero_title_bn !== undefined ? String(body.hero_title_bn) : current.hero_title_bn,
+      hero_subtitle_bn: body.hero_subtitle_bn !== undefined ? String(body.hero_subtitle_bn) : current.hero_subtitle_bn,
+      hero_description_bn: body.hero_description_bn !== undefined ? String(body.hero_description_bn) : current.hero_description_bn,
+      checkout_labels: body.checkout_labels !== undefined ? normalizeCheckoutLabels(body.checkout_labels) : current.checkout_labels,
+      seo_home_title: body.seo_home_title !== undefined ? String(body.seo_home_title).replace(/[<>]/g, '').trim().slice(0, 120) : current.seo_home_title,
+      seo_home_description: body.seo_home_description !== undefined ? String(body.seo_home_description).replace(/[<>]/g, '').trim().slice(0, 320) : current.seo_home_description,
+      policy_refund: body.policy_refund !== undefined ? sanitizeRichText(body.policy_refund) : current.policy_refund,
+      policy_terms: body.policy_terms !== undefined ? sanitizeRichText(body.policy_terms) : current.policy_terms,
+      policy_privacy: body.policy_privacy !== undefined ? sanitizeRichText(body.policy_privacy) : current.policy_privacy,
+      policy_shipping: body.policy_shipping !== undefined ? sanitizeRichText(body.policy_shipping) : current.policy_shipping,
       updated_at: new Date().toISOString()
     }
 

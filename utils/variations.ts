@@ -66,3 +66,26 @@ export function resolveVariantSelection(
   }
   return { price, image }
 }
+
+/**
+ * Whether a product can be bought at all: it has stock, and every option
+ * (size, colour, …) still has at least one value in stock.
+ */
+export function isProductAvailable(product: { stock?: number | null; variations?: any }): boolean {
+  const stock = Number(product.stock ?? 0)
+  if (stock <= 0) return false
+  const options = parseProductVariations(product.variations, stock).filter((o) => o.values.length > 0)
+  return options.every((opt) => opt.values.some((v) => Number(v.stock) > 0))
+}
+
+/** Lowest and highest price across variant price overrides (falls back to the base price) */
+export function getPriceRange(product: { price: number | string; variations?: any; stock?: number | null }): { low: number; high: number } {
+  const base = Number(product.price) || 0
+  const prices = [base]
+  for (const opt of parseProductVariations(product.variations, product.stock ?? 0)) {
+    for (const v of opt.values) {
+      if (v.price !== undefined && Number(v.price) > 0) prices.push(Number(v.price))
+    }
+  }
+  return { low: Math.min(...prices), high: Math.max(...prices) }
+}

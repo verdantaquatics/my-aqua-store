@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowRight, Search, Filter, X } from 'lucide-react'
 import Navbar from '@/components/Navbar'
@@ -11,7 +12,7 @@ import ProductCard from '@/components/ProductCard'
 import ShowcaseSection from '@/components/ShowcaseSection'
 import { useStore } from '@/context/StoreContext'
 import { useLanguage } from '@/context/LanguageContext'
-import { getDescendantIds } from '@/utils/categories'
+import { getDescendantIds, FEATURED_CATEGORY_ID, categoryHref } from '@/utils/categories'
 import { safeSiteLink } from '@/utils/url'
 
 interface Product {
@@ -51,12 +52,13 @@ const HOME_PREVIEW_COUNT = 8
 
 // Applies ?search= (used by the navbar's mobile search) without making the
 // whole home page dynamic, so the page itself can stay cached on the CDN
-function SearchParamSync({ onSearch }: { onSearch: (query: string) => void }) {
+function SearchParamSync({ current, onSearch }: { current: string; onSearch: (query: string) => void }) {
   const searchParams = useSearchParams()
   const search = searchParams.get('search') || ''
 
   useEffect(() => {
-    if (!search) return
+    // Ignore the address-bar updates made while typing in the search box below
+    if (!search || search === current) return
     onSearch(search)
     setTimeout(() => document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }, [search])
@@ -130,8 +132,8 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
       ? [...product.variations.category_ids]
       : product.category_id ? [product.category_id] : []
 
-    if (product.is_featured && !productCatIds.includes('c0000000-0000-0000-0000-000000000008')) {
-      productCatIds.push('c0000000-0000-0000-0000-000000000008')
+    if (product.is_featured && !productCatIds.includes(FEATURED_CATEGORY_ID)) {
+      productCatIds.push(FEATURED_CATEGORY_ID)
     }
 
     return matchingCategoryIds.some((id) => productCatIds.includes(id))
@@ -147,8 +149,26 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
   const isPreview = !settings.show_all_products && !isSearching
   const shownProducts = isPreview ? filteredProducts.slice(0, HOME_PREVIEW_COUNT) : filteredProducts
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId)
-  const viewAllHref = selectedCategory ? `/category/${selectedCategory.slug}` : '/products'
+  const viewAllHref = selectedCategory ? categoryHref(selectedCategory, settings) : '/products'
   const shopNowHref = safeSiteLink(settings.hero_button_link) || '/products'
+
+  // Keep the search in the address bar (?search=) so results can be shared, bookmarked and restored
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const query = searchQuery.trim()
+      const url = query ? `/?search=${encodeURIComponent(query)}` : '/'
+      if (window.location.pathname === '/' && `${window.location.pathname}${window.location.search}` !== url) {
+        window.history.replaceState(window.history.state, '', url)
+      }
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  // Hero texts: the Bangla versions from Settings when the site is in Bangla (English if not filled in)
+  const heroBadge = (isBangla && settings.hero_badge_text_bn) || settings.hero_badge_text
+  const heroTitle = (isBangla && settings.hero_title_bn) || settings.hero_title
+  const heroSubtitle = (isBangla && settings.hero_subtitle_bn) || settings.hero_subtitle
+  const heroDescription = (isBangla && settings.hero_description_bn) || settings.hero_description
 
   // Scales the left-side gradient with the overlay setting (35% = original look, 0% = none)
   const heroOverlay = (settings.hero_overlay_opacity ?? 35) / 100
@@ -166,16 +186,23 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
   return (
     <div className="flex flex-col min-h-screen">
       <Suspense fallback={null}>
-        <SearchParamSync onSearch={setSearchQuery} />
+        <SearchParamSync current={searchQuery} onSearch={setSearchQuery} />
       </Suspense>
       <Navbar onCartToggle={() => setCartDrawerOpen(true)} />
       
       {/* DYNAMIC HERO SECTION */}
       <section className="relative overflow-hidden bg-slate-950 text-white py-24 sm:py-32">
         {settings.hero_image_url && (
-          <div 
-            className="absolute inset-0 z-0 bg-cover bg-center"
-            style={{ backgroundImage: `url(${settings.hero_image_url})` }}
+          // Largest element on the page: loaded first and resized for the visitor's screen
+          <Image
+            src={settings.hero_image_url}
+            alt=""
+            fill
+            priority
+            fetchPriority="high"
+            sizes="100vw"
+            quality={70}
+            className="z-0 object-cover object-center"
           />
         )}
         <div 
@@ -191,19 +218,19 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
         
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
-            {settings.hero_badge_text && (
+            {heroBadge && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-500/10 px-3.5 py-1 text-xs font-bold text-brand-400 ring-1 ring-inset ring-brand-500/20 mb-6 uppercase tracking-wider">
-                {settings.hero_badge_text}
+                {heroBadge}
               </span>
             )}
             <h1 className="text-4xl font-black tracking-tight sm:text-6xl text-white leading-tight">
-              {settings.hero_title}{' '}
-              {settings.hero_subtitle && (
-                <span className="text-brand-400">{settings.hero_subtitle}</span>
+              {heroTitle}{' '}
+              {heroSubtitle && (
+                <span className="text-brand-400">{heroSubtitle}</span>
               )}
             </h1>
             <p className="mt-6 text-base sm:text-lg leading-relaxed text-slate-300">
-              {settings.hero_description}
+              {heroDescription}
             </p>
             <div className="mt-8 flex items-center gap-x-4">
               <Link
@@ -226,6 +253,7 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
               type="text"
               id="top-product-search"
               placeholder={isBangla ? 'পণ্য বা কালেকশন খুঁজুন (যেমন: ব্যাগ, ওয়ালেট...)' : 'Search products by name or keywords...'}
+              aria-label={isBangla ? 'পণ্য খুঁজুন' : 'Search products'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full rounded-2xl border-2 border-brand-500/50 hover:border-brand-500/80 bg-slate-50/80 hover:bg-white focus:bg-white py-3 sm:py-3.5 pl-11 sm:pl-12 pr-10 text-xs sm:text-sm font-medium text-slate-900 outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 shadow-sm transition-all"
@@ -234,8 +262,9 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+                className="absolute right-3 p-1 rounded-full text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition"
                 title="Clear search"
+                aria-label="Clear search"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -304,7 +333,7 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
           {isPreview && filteredProducts.length > HOME_PREVIEW_COUNT && (
             <Link
               href={viewAllHref}
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:text-brand-700"
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:text-brand-800"
             >
               {isBangla ? 'সব দেখুন' : 'View all'} <ArrowRight className="h-3.5 w-3.5" />
             </Link>

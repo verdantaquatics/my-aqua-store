@@ -3,6 +3,8 @@
 import React from 'react'
 import Link from 'next/link'
 import { useStore } from '@/context/StoreContext'
+import { categoryHref } from '@/utils/categories'
+import { POLICIES } from '@/utils/policies'
 import { formatExternalUrl } from '@/utils/url'
 import { Phone, Mail, MapPin, ArrowUpRight, MessageCircle } from 'lucide-react'
 
@@ -187,6 +189,13 @@ export default function Footer() {
               <li>
                 <Link href="/checkout" className="hover:text-brand-400 transition-colors">{t('checkout.checkout')}</Link>
               </li>
+              {POLICIES.map((policy) => (
+                <li key={policy.key}>
+                  <Link href={policy.path} className="hover:text-brand-400 transition-colors">
+                    {isBangla ? policy.titleBn : policy.title}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -196,7 +205,7 @@ export default function Footer() {
             <ul className="space-y-2 text-xs">
               {parentCategories.map((cat) => (
                 <li key={cat.id}>
-                  <Link href={`/category/${cat.slug}`} className="hover:text-brand-400 transition-colors">
+                  <Link href={categoryHref(cat, settings)} className="hover:text-brand-400 transition-colors">
                     {cat.name}
                   </Link>
                 </li>
@@ -215,7 +224,7 @@ export default function Footer() {
                 >
                   <Phone className="h-4 w-4 text-brand-400 flex-shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
                   <div>
-                    <span className="text-[10px] text-slate-500 block uppercase font-bold">{isBangla ? 'ফোন সহায়তা' : 'Call Support'}</span>
+                    <span className="text-[10px] text-slate-400 block uppercase font-bold">{isBangla ? 'ফোন সহায়তা' : 'Call Support'}</span>
                     <span>{settings.contact_phone}</span>
                   </div>
                 </a>
@@ -230,7 +239,7 @@ export default function Footer() {
                 >
                   <MessageCircle className="h-4 w-4 text-emerald-400 flex-shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
                   <div>
-                    <span className="text-[10px] text-emerald-600 block uppercase font-bold">{isBangla ? 'হোয়াটসঅ্যাপ' : 'WhatsApp Direct'}</span>
+                    <span className="text-[10px] text-emerald-400 block uppercase font-bold">{isBangla ? 'হোয়াটসঅ্যাপ' : 'WhatsApp Direct'}</span>
                     <span>{settings.contact_whatsapp}</span>
                   </div>
                 </a>
@@ -243,7 +252,7 @@ export default function Footer() {
                 >
                   <Mail className="h-4 w-4 text-brand-400 flex-shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
                   <div>
-                    <span className="text-[10px] text-slate-500 block uppercase font-bold">{isBangla ? 'ইমেইল' : 'Email Inquiries'}</span>
+                    <span className="text-[10px] text-slate-400 block uppercase font-bold">{isBangla ? 'ইমেইল' : 'Email Inquiries'}</span>
                     <span>{settings.contact_email}</span>
                   </div>
                 </a>
@@ -253,7 +262,7 @@ export default function Footer() {
                 <div className="flex items-start gap-2 text-slate-400">
                   <MapPin className="h-4 w-4 text-brand-400 flex-shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-[10px] text-slate-500 block uppercase font-bold">{isBangla ? 'দোকানের ঠিকানা' : 'Store Address'}</span>
+                    <span className="text-[10px] text-slate-400 block uppercase font-bold">{isBangla ? 'দোকানের ঠিকানা' : 'Store Address'}</span>
                     <span>{settings.contact_address}</span>
                   </div>
                 </div>
@@ -274,9 +283,9 @@ export default function Footer() {
         </div>
 
         {/* Copyright */}
-        <div className="mt-12 pt-6 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <div className="mt-12 pt-6 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <p>© {isBangla ? toBengaliDigits(new Date().getFullYear()) : new Date().getFullYear()} {settings.store_name}. {t('footer.rights_reserved')}</p>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-400">
             {isBangla ? 'ওয়েবসাইট তৈরি করেছে ' : 'Crafted with '}
             {!isBangla && <span className="text-rose-500" aria-hidden="true">♥</span>}
             {!isBangla && ' by '}

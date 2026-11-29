@@ -16,6 +16,8 @@ interface ImageUploaderProps {
   single?: boolean
   // Full-screen images (hero banner): keep original quality instead of the 1200px product compression
   highResolution?: boolean
+  // Used for the stored file name, e.g. the product name -> "riccia-fluitans-1789….webp"
+  fileNameHint?: string
 }
 
 // Hosting rejects request bodies over ~4.5MB; originals at or under this are uploaded untouched
@@ -153,7 +155,8 @@ export default function ImageUploader({
   label,
   description = 'PNG, JPG, WEBP up to 10MB',
   single = false,
-  highResolution = false
+  highResolution = false,
+  fileNameHint = ''
 }: ImageUploaderProps) {
   const { settings } = useStore()
   const [uploading, setUploading] = useState(false)
@@ -272,6 +275,7 @@ export default function ImageUploader({
     const formData = new FormData()
     formData.append('file', file)
     formData.append('folder', folderName)
+    if (fileNameHint.trim()) formData.append('name', fileNameHint.trim())
 
     const res = await fetch('/api/upload', {
       method: 'POST',

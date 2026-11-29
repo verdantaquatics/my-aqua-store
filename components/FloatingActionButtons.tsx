@@ -12,8 +12,9 @@ export default function FloatingActionButtons() {
   const { isBangla } = useLanguage()
   const [showGoTop, setShowGoTop] = useState(false)
 
-  // Hide on admin routes and on the printable invoice (it was overlaying / printing onto invoices)
-  const isHidden = pathname?.startsWith('/stradmn') || pathname?.startsWith('/invoice')
+  // Hide on admin routes, the printable invoice (it was overlaying / printing onto invoices)
+  // and checkout (it covered form fields on phones while filling in the address)
+  const isHidden = pathname?.startsWith('/stradmn') || pathname?.startsWith('/invoice') || pathname?.startsWith('/checkout')
 
   useEffect(() => {
     const handleScroll = () => {

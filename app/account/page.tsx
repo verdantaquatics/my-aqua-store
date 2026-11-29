@@ -7,8 +7,9 @@ import { Loader2 } from 'lucide-react'
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getPublicSettings()
   return {
-    title: `My Account - ${settings.store_name}`,
-    description: 'View order history, track shipments, manage wishlist and profile details.'
+    title: 'My Account',
+    description: `View order history, track shipments, manage wishlist and profile details at ${settings.store_name}.`,
+    robots: { index: false, follow: true }
   }
 }
 

@@ -893,6 +893,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                       onChange={(newMedia) => setImages(newMedia)}
                       maxImages={5}
                       allowVideo={true}
+                      fileNameHint={name}
                     />
                   </div>
                 </div>
@@ -1112,6 +1113,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                       onChange={(newMedia) => setEditImages(newMedia)}
                       maxImages={5}
                       allowVideo={true}
+                      fileNameHint={editName}
                     />
                   </div>
                 </div>
