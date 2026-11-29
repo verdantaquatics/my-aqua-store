@@ -68,9 +68,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params
   const [data, settings] = await Promise.all([getCategoryData(slug), getPublicSettings()])
   if (!data) {
-    // Also resolved here, before the page body renders. Note: while a loading.tsx boundary wraps
-    // this route the response has already started streaming, so the redirect / 404 is delivered
-    // in-page (meta refresh / noindex) rather than as a 308 / 404 status code.
+    // Resolved here too, before the page body renders. Keep storefront routes free of loading.tsx:
+    // a loading boundary starts the response early and turns these into status 200 responses.
     const renamed = await findRenamedCategorySlug(slug)
     if (renamed && renamed !== slug) permanentRedirect(`/category/${renamed}`)
     notFound()
