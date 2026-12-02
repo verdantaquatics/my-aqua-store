@@ -157,14 +157,13 @@ function CarouselHeroBanner({
       
       {/* 1. BACKGROUND IMAGE (Full-Bleed with strict frame height & zoom effect) */}
       <div className="absolute inset-0 w-full h-full overflow-hidden">
-        {/* Below the fold: lazy-loaded and resized (was a full-size eager download for each slider) */}
+        {/* Below the fold: lazy-loaded (was an eager download for each slider) */}
         <Image
           key={activeProduct.id}
           src={firstPhoto(activeProduct.images, 'https://images.unsplash.com/photo-1522069169874-c58ec4b76be5')}
           alt={activeProduct.name}
           fill
           sizes="(max-width: 1280px) 100vw, 1280px"
-          quality={70}
           className="object-cover object-center group-hover:scale-105 transition-all duration-1000 ease-out animate-fadeIn"
         />
         

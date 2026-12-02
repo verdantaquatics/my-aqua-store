@@ -222,13 +222,12 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
       
       {/* Image wrapper */}
       <Link href={`/product/${product.slug}`} className="relative aspect-square w-full overflow-hidden rounded-t-xl sm:rounded-t-2xl bg-white block">
-        {/* Resized per screen (2 columns on phones, 4 on desktop) instead of the full upload */}
+        {/* Lazy-loaded product photo */}
         <Image
           src={cardImage}
           alt={product.name}
           fill
           sizes="(max-width: 1024px) 50vw, 300px"
-          quality={70}
           className="object-contain object-center p-2 group-hover:scale-105 transition-transform duration-500"
         />
 

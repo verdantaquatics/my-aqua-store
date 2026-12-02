@@ -41,12 +41,10 @@ const nextConfig = {
         hostname: 'images.unsplash.com',
       },
     ],
-    // Uploaded files get a unique timestamped name, so a resized copy never goes stale:
-    // cache it for 31 days instead of re-optimizing it every hour
-    minimumCacheTTL: 2678400,
-    // Phone-heavy traffic: keep the generated widths to the ones the layouts actually use
-    deviceSizes: [640, 750, 828, 1080, 1280, 1920],
-    imageSizes: [64, 96, 128, 256, 384],
+    // Serve the uploaded files as they are (full quality). Resized copies looked
+    // noticeably softer, and the originals load fast enough on the CDN.
+    // Pages still preload the hero banner and lazy-load images further down.
+    unoptimized: true,
   },
 };
 

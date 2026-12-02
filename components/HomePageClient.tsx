@@ -193,7 +193,7 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
       {/* DYNAMIC HERO SECTION */}
       <section className="relative overflow-hidden bg-slate-950 text-white py-24 sm:py-32">
         {settings.hero_image_url && (
-          // Largest element on the page: loaded first and resized for the visitor's screen
+          // Largest element on the page: preloaded so it appears first
           <Image
             src={settings.hero_image_url}
             alt=""
@@ -201,7 +201,6 @@ export default function HomePageClient({ products, categories, allTimeSales = {}
             priority
             fetchPriority="high"
             sizes="100vw"
-            quality={70}
             className="z-0 object-cover object-center"
           />
         )}

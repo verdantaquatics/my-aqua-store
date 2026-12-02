@@ -203,7 +203,6 @@ export default function ProductDetailClient({ product, categories, relatedProduc
                   fill
                   priority
                   sizes="(max-width: 768px) 100vw, 640px"
-                  quality={80}
                   className="object-contain p-2 transition-transform duration-300 ease-out"
                   style={{
                     transform: isZooming ? 'scale(2)' : 'scale(1)',
@@ -242,7 +241,6 @@ export default function ProductDetailClient({ product, categories, relatedProduc
                           alt={`${product.name} - image ${idx + 1}`}
                           fill
                           sizes="80px"
-                          quality={60}
                           className="object-cover object-center"
                         />
                       )}

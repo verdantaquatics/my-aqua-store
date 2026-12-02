@@ -205,14 +205,14 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
               )}
             </Link>
 
-            {/* 1. Search Icon Button (opens the search bar below the header) */}
+            {/* 1. Mobile Search Icon Button (Mobile Only) */}
             <button
               type="button"
               onClick={() => {
                 setMobileSearchOpen(!mobileSearchOpen)
                 if (mobileMenuOpen) setMobileMenuOpen(false)
               }}
-              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 border border-slate-200"
+              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 lg:hidden border border-slate-200"
               aria-label={isBangla ? 'খুঁজুন' : 'Search'}
               aria-expanded={mobileSearchOpen}
               title={isBangla ? 'খুঁজুন' : 'Search'}
@@ -327,9 +327,8 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
 
         {/* Mobile Search Bar Dropdown */}
         {mobileSearchOpen && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 shadow-lg animate-fade-in-down">
+          <div className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden shadow-lg animate-fade-in-down">
             <form
-              role="search"
               onSubmit={(e) => {
                 e.preventDefault()
                 const input = (e.currentTarget.elements.namedItem('mobileSearch') as HTMLInputElement)?.value?.trim()
@@ -340,9 +339,9 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                   router.push(`/products?q=${encodeURIComponent(input)}`)
                 }
               }}
-              className="relative flex items-center mx-auto max-w-3xl"
+              className="relative flex items-center"
             >
-              <Search className="absolute left-3.5 h-4 w-4 text-brand-600/70 pointer-events-none" aria-hidden="true" />
+              <Search className="absolute left-3.5 h-4 w-4 text-brand-600/70 pointer-events-none" />
               <input
                 type="search"
                 name="mobileSearch"
@@ -355,7 +354,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
               <button
                 type="button"
                 onClick={() => setMobileSearchOpen(false)}
-                className="absolute right-2.5 p-1 text-slate-500 hover:text-slate-700"
+                className="absolute right-2.5 p-1 text-slate-400 hover:text-slate-600"
                 aria-label={isBangla ? 'সার্চ বন্ধ করুন' : 'Close search'}
               >
                 <X className="h-4 w-4" />
@@ -433,7 +432,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
                               <Link
                                 href={categoryHref(parent, settings)}
                                 onClick={() => setMobileMenuOpen(false)}
-                                className="block text-xs font-bold text-brand-700 py-1"
+                                className="block text-xs font-bold text-brand-600 py-1"
                               >
                                 {t('nav.view_all')} {parent.name}
                               </Link>
@@ -560,7 +559,7 @@ export default function Navbar({ onCartToggle }: NavbarProps) {
 
       {/* FLOATING ADMIN DASHBOARD PILL (Visible only to authenticated admins) */}
       {isAdmin && (
-        <div className="fixed bottom-6 left-6 z-50 animate-bounce print:hidden">
+        <div className="fixed bottom-6 right-6 z-50 animate-bounce">
           <Link
             href="/stradmn"
             className="flex items-center gap-2 rounded-full bg-slate-900/95 hover:bg-slate-950 text-white px-4 py-2.5 text-xs font-bold shadow-2xl border border-slate-700/80 backdrop-blur-md hover:scale-105 transition-all group"

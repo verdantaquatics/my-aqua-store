@@ -104,8 +104,8 @@ export default function AboutPageClient() {
 
       {/* Hero */}
       <section className="bg-slate-950 text-white py-14 sm:py-20 relative overflow-hidden">
-        {/* Faded decorative background: a small resized copy is plenty at 25% opacity */}
-        <Image src={settings.hero_image_url || '/logo.jpeg'} alt="" fill sizes="100vw" quality={40} className="z-0 opacity-25 object-cover object-center" />
+        {/* Faded decorative background */}
+        <Image src={settings.hero_image_url || '/logo.jpeg'} alt="" fill sizes="100vw" className="z-0 opacity-25 object-cover object-center" />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-900/90 to-transparent z-0" />
         
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
