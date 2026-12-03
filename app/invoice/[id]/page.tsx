@@ -2,6 +2,8 @@ import { createAdminClient } from '@/utils/supabase/server'
 import { getPublicSettings } from '@/utils/settings'
 import { formatOrderNumber } from '@/utils/order-number'
 import { notFound } from 'next/navigation'
+import { ClassicThemeScope } from '@/context/StoreContext'
+import { ORDER_ITEM_COLUMNS } from '@/utils/order-columns'
 import InvoiceClient from './InvoiceClient'
 
 export const revalidate = 0
@@ -29,7 +31,7 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
   // Fetch Order and associated items
   const { data: order, error } = await supabase
     .from('orders')
-    .select('*, order_items(*, products(name, images))')
+    .select(`*, order_items(${ORDER_ITEM_COLUMNS}, products(name, images))`)
     .eq('id', id)
     .single()
 
@@ -53,5 +55,10 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
     }
   }
 
-  return <InvoiceClient order={safeOrder} settings={settings} />
+  // Invoices print in the Classic look, whatever the storefront theme
+  return (
+    <ClassicThemeScope>
+      <InvoiceClient order={safeOrder} settings={settings} />
+    </ClassicThemeScope>
+  )
 }

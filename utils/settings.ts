@@ -1,4 +1,8 @@
 import { createAdminClient } from '@/utils/supabase/server'
+import { normalizeStorefrontTheme, type StorefrontThemeId } from '@/utils/storefront-themes'
+import { DEFAULT_LOW_STOCK_THRESHOLD, normalizeLowStockThreshold } from '@/utils/stock-levels'
+
+export { DEFAULT_LOW_STOCK_THRESHOLD, normalizeLowStockThreshold }
 
 export interface StoreSettings {
   id?: string
@@ -18,6 +22,8 @@ export interface StoreSettings {
   hero_button_link: string
   // Theme
   theme_color: string
+  // Storefront look (fonts, greys, corners, home page layout); see utils/storefront-themes.ts
+  storefront_theme: StorefrontThemeId
   // Payment Options & Methods
   cod_enabled: boolean
   cod_prepay_delivery: boolean
@@ -36,6 +42,8 @@ export interface StoreSettings {
   daily_digest_enabled: boolean
   daily_digest_time: string
   daily_digest_email: string
+  // Stock level that counts as "low" in Analytics, the Products filter and the daily digest
+  low_stock_threshold: number
   // bKash Credentials
   bkash_api_url: string
   bkash_app_key: string
@@ -178,6 +186,7 @@ export interface PublicStoreSettings {
   // Where the hero "Shop Now" button links to (site path, #anchor or http(s) URL)
   hero_button_link: string
   theme_color: string
+  storefront_theme: StorefrontThemeId
   cod_enabled: boolean
   cod_prepay_delivery: boolean
   bkash_enabled: boolean
@@ -252,6 +261,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   hero_subtitle: 'Underwater Paradise',
   hero_description: 'Explore our curated selection of high-clarity rimless aquariums, smart filtration systems, full-spectrum lights, and natural plants. Get delivery all over Bangladesh and pay securely with bKash.',
   theme_color: 'emerald',
+  storefront_theme: 'classic',
   cod_enabled: true,
   cod_prepay_delivery: true,
   bkash_enabled: true,
@@ -267,6 +277,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   daily_digest_enabled: false,
   daily_digest_time: '20:00',
   daily_digest_email: '',
+  low_stock_threshold: DEFAULT_LOW_STOCK_THRESHOLD,
   bkash_api_url: process.env.BKASH_API_URL || 'https://tokenized.sandbox.bka.sh/v1.2.0-beta',
   bkash_app_key: process.env.BKASH_APP_KEY || '',
   bkash_app_secret: process.env.BKASH_APP_SECRET || '',
@@ -373,6 +384,9 @@ export async function getStoreSettings(forceFresh = false): Promise<StoreSetting
       ...DEFAULT_SETTINGS,
       ...data,
       watermark_enabled: data.watermark_enabled !== undefined ? Boolean(data.watermark_enabled) : DEFAULT_SETTINGS.watermark_enabled,
+      // Columns added by supabase_migrate_v10 (absent before it runs: defaults apply)
+      storefront_theme: normalizeStorefrontTheme(data.storefront_theme),
+      low_stock_threshold: normalizeLowStockThreshold(data.low_stock_threshold),
       cod_enabled: data.cod_enabled !== undefined ? Boolean(data.cod_enabled) : DEFAULT_SETTINGS.cod_enabled,
       cod_prepay_delivery: data.cod_prepay_delivery !== undefined ? Boolean(data.cod_prepay_delivery) : DEFAULT_SETTINGS.cod_prepay_delivery,
       bkash_enabled: data.bkash_enabled !== undefined ? Boolean(data.bkash_enabled) : DEFAULT_SETTINGS.bkash_enabled,
@@ -475,6 +489,7 @@ export async function getPublicSettings(): Promise<PublicStoreSettings> {
     hero_description: full.hero_description,
     hero_button_link: full.hero_button_link,
     theme_color: full.theme_color || 'emerald',
+    storefront_theme: full.storefront_theme,
     cod_enabled: full.cod_enabled,
     cod_prepay_delivery: full.cod_prepay_delivery,
     bkash_enabled: full.bkash_enabled,

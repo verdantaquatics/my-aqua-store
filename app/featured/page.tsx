@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/utils/supabase/server'
-import { PUBLIC_PRODUCT_COLUMNS, toListingProducts } from '@/utils/product-columns'
+import { toListingProducts } from '@/utils/product-columns'
+import { fetchVisibleProducts } from '@/utils/storefront-data'
 import { getPublicSettings } from '@/utils/settings'
 import { notFound } from 'next/navigation'
 import CollectionPageClient from '@/components/CollectionPageClient'
@@ -28,14 +29,10 @@ export default async function FeaturedCollectionPage() {
 
   const supabase = createAdminClient()
 
-  const [{ data: categories }, { data: products }] = await Promise.all([
+  const [{ data: categories }, products] = await Promise.all([
     supabase.from('categories').select('*').order('name'),
-    supabase
-      .from('products')
-      .select(PUBLIC_PRODUCT_COLUMNS)
-      .eq('is_featured', true)
-      .eq('is_hidden', false)
-      .order('created_at', { ascending: false })
+    // Every visible featured product, newest first (paged past 1,000)
+    fetchVisibleProducts(supabase, { featuredOnly: true })
   ])
 
   return (

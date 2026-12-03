@@ -10,7 +10,7 @@ import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { hasFullAccess, getRoleDetails, normalizeStaffRole } from '@/utils/staff'
 import { 
   BarChart3, ShoppingBag, Package, LogOut, MessageSquare, 
-  Settings, FolderTree, ShieldCheck, Menu, X, ExternalLink, Users, Megaphone
+  Settings, FolderTree, ShieldCheck, Menu, X, ExternalLink, Users, Megaphone, Wallet
 } from 'lucide-react'
 import axios from 'axios'
 
@@ -103,6 +103,13 @@ export default function AdminSidebar({ activeTab, onTabChange }: AdminSidebarPro
       href: '/stradmn/stats',
       icon: BarChart3,
       isActive: pathname === '/stradmn/stats',
+      visible: canSeeFullDashboard
+    },
+    {
+      name: isBangla ? 'হিসাব' : 'Accounts',
+      href: '/stradmn/accounts',
+      icon: Wallet,
+      isActive: pathname === '/stradmn/accounts',
       visible: canSeeFullDashboard
     },
     {

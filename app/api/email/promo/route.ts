@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/utils/supabase/server'
 import { verifyStaffAuth } from '@/utils/auth'
 import { sendPromoEmail } from '@/utils/email'
+import { fetchAllRows } from '@/utils/postgrest'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,11 +21,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Subject and body are required' }, { status: 400 })
     }
 
-    // Fetch all customers with an email
-    const { data: customers, error } = await supabase
-      .from('customers')
-      .select('email')
-      .neq('email', '')
+    // Fetch all customers with an email (every page, not just the first 1,000)
+    const { data: customers, error } = await fetchAllRows(() =>
+      supabase
+        .from('customers')
+        .select('email')
+        .neq('email', '')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+    )
 
     if (error) throw error
 

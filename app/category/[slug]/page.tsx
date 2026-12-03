@@ -6,6 +6,7 @@ import { getDescendantIds, FEATURED_CATEGORY_ID, categoryHref } from '@/utils/ca
 import { notFound, permanentRedirect } from 'next/navigation'
 import { getPublicSettings } from '@/utils/settings'
 import { breadcrumbJsonLd, categoryTrail, truncateText } from '@/utils/seo'
+import { fetchVisibleProducts } from '@/utils/storefront-data'
 import { absoluteUrl } from '@/utils/site'
 import { firstPhoto } from '@/utils/media'
 import JsonLd from '@/components/JsonLd'
@@ -33,13 +34,10 @@ function productCategoryIds(product: any): string[] {
 // Shared by generateMetadata and the page (one set of queries per request)
 const getCategoryData = cache(async (slug: string) => {
   const supabase = createAdminClient()
-  const [{ data: allCategories }, { data: products }] = await Promise.all([
+  const [{ data: allCategories }, products] = await Promise.all([
     supabase.from('categories').select('*').order('name'),
-    supabase
-      .from('products')
-      .select(`${PUBLIC_PRODUCT_COLUMNS}, categories(name, slug)`)
-      .eq('is_hidden', false)
-      .order('created_at', { ascending: false })
+    // Every visible product, newest first (paged past 1,000), filtered to this category below
+    fetchVisibleProducts(supabase, { columns: `${PUBLIC_PRODUCT_COLUMNS}, categories(name, slug)` })
   ])
 
   const categories = allCategories || []
@@ -48,7 +46,7 @@ const getCategoryData = cache(async (slug: string) => {
 
   // Only products in this category or any category below it
   const treeIds = new Set([category.id, ...getDescendantIds(category.id, categories)])
-  const inCategory = (products || []).filter((p) => productCategoryIds(p).some((id) => treeIds.has(id)))
+  const inCategory = products.filter((p) => productCategoryIds(p).some((id) => treeIds.has(id)))
   return { category, categories, products: inCategory }
 })
 

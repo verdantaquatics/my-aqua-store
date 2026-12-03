@@ -3,13 +3,18 @@
 import React, { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import dynamic from 'next/dynamic'
 import { ShoppingBag, Eye, X, Check, ArrowRight, Heart } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { useCustomer } from '@/context/CustomerContext'
 import { useLanguage } from '@/context/LanguageContext'
+import { useStorefrontTheme } from '@/context/StoreContext'
 import { resolveVariantSelection, isProductAvailable } from '@/utils/variations'
 import { firstPhoto } from '@/utils/media'
 import { htmlToPlainText } from '@/utils/product-columns'
+
+// The other themes' cards load only when one of them is active
+const ThemedProductCard = dynamic(() => import('@/components/themes/ThemedProductCard'))
 
 export interface VariationValue {
   label: string
@@ -91,12 +96,15 @@ interface ProductCardProps {
   product: Product
   categories?: Category[]
   onAddToCartSuccess?: () => void
+  /** "tile": the compact tile in the Bento home-page grid (other themes show the normal card) */
+  variant?: 'card' | 'tile'
 }
 
-export default function ProductCard({ product, categories = [], onAddToCartSuccess }: ProductCardProps) {
+export default function ProductCard({ product, categories = [], onAddToCartSuccess, variant = 'card' }: ProductCardProps) {
   const { addToCart } = useCart()
   const { toggleWishlist, isInWishlist } = useCustomer()
   const { t, toBengaliDigits, isBangla } = useLanguage()
+  const theme = useStorefrontTheme()
   const [showVariantModal, setShowVariantModal] = useState(false)
   const [selectedVariations, setSelectedVariations] = useState<Record<string, string>>({})
   const [guestToast, setGuestToast] = useState(false)
@@ -217,6 +225,126 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
     .map((c) => c.name)
     .join(', ') || (isBangla ? 'পণ্য' : 'Aquatics')
 
+  // Variant picker: a popover above the add button, a bottom sheet on phones.
+  // Every theme's card renders it next to its own add button.
+  const variantPopover = (
+    <>
+      {/* COMIC DIALOGUE BOX / VARIANT SELECTION POPOVER */}
+      {showVariantModal && (
+        // Phones: dimmed backdrop + bottom sheet (a popover anchored to a half-width card ran off-screen)
+        <div className="sm:hidden fixed inset-0 z-[80] bg-slate-950/40" aria-hidden="true" />
+      )}
+      {showVariantModal && (
+        <div
+          ref={modalRef}
+          className="fixed inset-x-3 bottom-3 z-[90] sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-full sm:mb-3 sm:z-50 sm:w-72 rounded-2xl bg-white p-4 shadow-2xl border-2 border-brand-500 animate-fade-in-up"
+          style={{ filter: 'drop-shadow(0 10px 20px rgba(0,0,0,0.15))' }}
+        >
+          {/* Comic Speech Bubble Triangle Pointer (popover only) */}
+          <div className="hidden sm:block absolute -bottom-2 right-6 h-4 w-4 rotate-45 border-b-2 border-r-2 border-brand-500 bg-white" />
+
+          {/* Popover Header */}
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-black text-slate-900 uppercase tracking-wide">{t('product.options')}</span>
+              <span className="text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">{t('product.select_variant')}</span>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setShowVariantModal(false)
+              }}
+              className="p-1 text-slate-500 hover:text-slate-700 rounded-lg"
+              aria-label="Close"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Option Pickers */}
+          <div className="space-y-3 py-3 max-h-[50vh] sm:max-h-48 overflow-y-auto">
+            {parsedOptions.map((opt) => (
+              <div key={opt.name} className="space-y-1.5 text-left">
+                <label className="block text-[11px] font-bold text-slate-700 uppercase">
+                  {opt.name}:
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {opt.values.map((val) => {
+                    const isSelected = selectedVariations[opt.name] === val.label
+                    const isOutOfStock = val.stock <= 0
+
+                    return (
+                      <button
+                        key={val.label}
+                        type="button"
+                        disabled={isOutOfStock && !isSelected}
+                        aria-pressed={isSelected}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSelectedVariations((prev) => ({ ...prev, [opt.name]: val.label }))
+                        }}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-bold transition border ${
+                          isSelected
+                            ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                            : isOutOfStock
+                            ? 'bg-slate-50 text-slate-300 border-slate-200 line-through cursor-not-allowed'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-brand-400'
+                        }`}
+                      >
+                        {val.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Stock info & Confirm Add Button */}
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-500">
+              {currentStock > 0 ? (
+                <span className="text-emerald-700">✓ {isBangla ? toBengaliDigits(currentStock) : currentStock} {t('product.in_stock')}</span>
+              ) : (
+                <span className="text-red-600">✕ {t('product.out_of_stock')}</span>
+              )}
+            </span>
+
+            <button
+              type="button"
+              disabled={currentStock <= 0}
+              onClick={handleConfirmVariantAdd}
+              className="flex items-center gap-1 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:bg-slate-300 text-white px-3 py-1.5 text-xs font-bold shadow transition"
+            >
+              <span>{t('product.add_to_cart')}</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  )
+
+  if (theme !== 'classic') {
+    return (
+      <ThemedProductCard
+        theme={theme}
+        variant={variant}
+        product={product}
+        cardImage={cardImage}
+        categoryName={categoryName}
+        hasDiscount={hasDiscount}
+        isAvailable={isAvailable}
+        isFavorited={isFavorited}
+        guestToast={guestToast}
+        onWishlistClick={handleWishlistClick}
+        onCartClick={handleCartButtonClick}
+        variantPopover={variantPopover}
+      />
+    )
+  }
+
   return (
     <div className="group relative flex flex-col overflow-visible rounded-xl sm:rounded-2xl border border-slate-200 bg-white hover:shadow-xl hover:border-brand-300 transition-all duration-300">
       
@@ -328,100 +456,7 @@ export default function ProductCard({ product, categories = [], onAddToCartSucce
               </span>
             )}
 
-            {/* COMIC DIALOGUE BOX / VARIANT SELECTION POPOVER */}
-            {showVariantModal && (
-              // Phones: dimmed backdrop + bottom sheet (a popover anchored to a half-width card ran off-screen)
-              <div className="sm:hidden fixed inset-0 z-[80] bg-slate-950/40" aria-hidden="true" />
-            )}
-            {showVariantModal && (
-              <div
-                ref={modalRef}
-                className="fixed inset-x-3 bottom-3 z-[90] sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-full sm:mb-3 sm:z-50 sm:w-72 rounded-2xl bg-white p-4 shadow-2xl border-2 border-brand-500 animate-fade-in-up"
-                style={{ filter: 'drop-shadow(0 10px 20px rgba(0,0,0,0.15))' }}
-              >
-                {/* Comic Speech Bubble Triangle Pointer (popover only) */}
-                <div className="hidden sm:block absolute -bottom-2 right-6 h-4 w-4 rotate-45 border-b-2 border-r-2 border-brand-500 bg-white" />
-
-                {/* Popover Header */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-black text-slate-900 uppercase tracking-wide">{t('product.options')}</span>
-                    <span className="text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">{t('product.select_variant')}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setShowVariantModal(false)
-                    }}
-                    className="p-1 text-slate-500 hover:text-slate-700 rounded-lg"
-                    aria-label="Close"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {/* Option Pickers */}
-                <div className="space-y-3 py-3 max-h-[50vh] sm:max-h-48 overflow-y-auto">
-                  {parsedOptions.map((opt) => (
-                    <div key={opt.name} className="space-y-1.5 text-left">
-                      <label className="block text-[11px] font-bold text-slate-700 uppercase">
-                        {opt.name}:
-                      </label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {opt.values.map((val) => {
-                          const isSelected = selectedVariations[opt.name] === val.label
-                          const isOutOfStock = val.stock <= 0
-
-                          return (
-                            <button
-                              key={val.label}
-                              type="button"
-                              disabled={isOutOfStock && !isSelected}
-                              aria-pressed={isSelected}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setSelectedVariations((prev) => ({ ...prev, [opt.name]: val.label }))
-                              }}
-                              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition border ${
-                                isSelected
-                                  ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                                  : isOutOfStock
-                                  ? 'bg-slate-50 text-slate-300 border-slate-200 line-through cursor-not-allowed'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:border-brand-400'
-                              }`}
-                            >
-                              {val.label}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Stock info & Confirm Add Button */}
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-500">
-                    {currentStock > 0 ? (
-                      <span className="text-emerald-700">✓ {isBangla ? toBengaliDigits(currentStock) : currentStock} {t('product.in_stock')}</span>
-                    ) : (
-                      <span className="text-red-600">✕ {t('product.out_of_stock')}</span>
-                    )}
-                  </span>
-
-                  <button
-                    type="button"
-                    disabled={currentStock <= 0}
-                    onClick={handleConfirmVariantAdd}
-                    className="flex items-center gap-1 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:bg-slate-300 text-white px-3 py-1.5 text-xs font-bold shadow transition"
-                  >
-                    <span>{t('product.add_to_cart')}</span>
-                    <ArrowRight className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-            )}
+            {variantPopover}
           </div>
         </div>
       </div>

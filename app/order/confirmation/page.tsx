@@ -5,6 +5,7 @@ import { getPublicSettings } from '@/utils/settings'
 import { CheckCircle2, ShoppingBag, Truck, Printer } from 'lucide-react'
 import OrderClaimAccountCard from '@/components/OrderClaimAccountCard'
 import Tr from '@/components/Tr'
+import { ORDER_ITEM_COLUMNS } from '@/utils/order-columns'
 
 interface ConfirmProps {
   searchParams: Promise<{ order_id?: string; trx_id?: string }>
@@ -53,7 +54,7 @@ export default async function OrderConfirmationPage({ searchParams }: ConfirmPro
   // Fetch order items
   const { data: orderItems } = await supabase
     .from('order_items')
-    .select('*, products(name)')
+    .select(`${ORDER_ITEM_COLUMNS}, products(name)`)
     .eq('order_id', order.id)
 
   const itemsSubtotal = (orderItems || []).reduce((sum: number, it: any) => sum + Number(it.price) * it.quantity, 0)

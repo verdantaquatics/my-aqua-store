@@ -1,6 +1,32 @@
 import { getStoreSettings } from '@/utils/settings'
 import { createAdminClient } from '@/utils/supabase/server'
+import { THEME_PALETTES, type ThemePalette } from '@/utils/theme'
+import { ORDER_ITEM_COLUMNS } from '@/utils/order-columns'
+import { bdYesterdayKey, collectedAmount, dayRange, isCancelledOrder } from '@/utils/accounting'
+import { fetchAllRows } from '@/utils/postgrest'
+import { isLowStock, isOutOfStock } from '@/utils/stock-levels'
 import axios from 'axios'
+
+type PaletteShade = keyof ThemePalette['colors']
+
+/**
+ * The store's accent palette (Settings > Branding) as hex colours for inline email styles.
+ * Emerald stores get exactly the colours these emails always used.
+ */
+function emailPalette(themeColor?: string | null) {
+  const palette = (themeColor && THEME_PALETTES[themeColor]) || THEME_PALETTES.emerald
+  const rgb = (shade: PaletteShade) => palette.colors[shade].split(' ').map(Number)
+  const hex = (shade: PaletteShade) => '#' + rgb(shade).map((n) => n.toString(16).padStart(2, '0')).join('')
+  return {
+    50: hex(50),
+    200: hex(200),
+    500: hex(500),
+    600: hex(600),
+    700: hex(700),
+    800: hex(800),
+    shadow500: `rgba(${rgb(500).join(', ')}, 0.2)`
+  }
+}
 
 // Customer-supplied text (names, addresses, messages) must never be rendered as HTML in emails
 export function escapeHtml(value: unknown): string {
@@ -66,6 +92,7 @@ export async function sendInvoiceEmail(payload: InvoiceEmailPayload) {
   payload = escapePayload(payload)
   try {
     const settings = await getStoreSettings()
+    const brand = emailPalette(settings.theme_color)
 
     // Check if store owner disabled customer invoice emails
     if (settings.email_invoice_enabled === false) {
@@ -122,9 +149,9 @@ export async function sendInvoiceEmail(payload: InvoiceEmailPayload) {
 
           <!-- Greeting -->
           <div style="padding: 24px;">
-            <div style="background-color: #ecfdf5; border-left: 4px solid #10b981; padding: 14px; border-radius: 8px; margin-bottom: 20px;">
-              <h2 style="margin: 0; font-size: 16px; color: #065f46; font-weight: 700;">Thank you for your order, ${payload.customerName}! 🎉</h2>
-              <p style="margin: 6px 0 0 0; font-size: 13px; color: #047857; line-height: 1.4;">
+            <div style="background-color: ${brand[50]}; border-left: 4px solid ${brand[500]}; padding: 14px; border-radius: 8px; margin-bottom: 20px;">
+              <h2 style="margin: 0; font-size: 16px; color: ${brand[800]}; font-weight: 700;">Thank you for your order, ${payload.customerName}! 🎉</h2>
+              <p style="margin: 6px 0 0 0; font-size: 13px; color: ${brand[700]}; line-height: 1.4;">
                 We have received your order <strong>#${shortId}</strong> and our team is preparing it for delivery.
               </p>
             </div>
@@ -166,8 +193,8 @@ export async function sendInvoiceEmail(payload: InvoiceEmailPayload) {
               </tr>
               ${discount > 0 ? `
               <tr>
-                <td style="padding: 4px 0; color: #10b981;">Promo Discount</td>
-                <td style="padding: 4px 0; text-align: right; color: #10b981; font-weight: bold;">-৳${discount.toLocaleString()}</td>
+                <td style="padding: 4px 0; color: ${brand[500]};">Promo Discount</td>
+                <td style="padding: 4px 0; text-align: right; color: ${brand[500]}; font-weight: bold;">-৳${discount.toLocaleString()}</td>
               </tr>
               ` : ''}
               <tr>
@@ -176,7 +203,7 @@ export async function sendInvoiceEmail(payload: InvoiceEmailPayload) {
               </tr>
               <tr style="font-size: 16px; font-weight: 800; color: #0f172a; border-top: 2px solid #e2e8f0;">
                 <td style="padding: 10px 0;">Total Amount</td>
-                <td style="padding: 10px 0; text-align: right; color: #059669;">৳${Number(payload.totalPrice).toLocaleString()}</td>
+                <td style="padding: 10px 0; text-align: right; color: ${brand[600]};">৳${Number(payload.totalPrice).toLocaleString()}</td>
               </tr>
             </table>
 
@@ -234,6 +261,7 @@ export async function sendOrderDispatchedEmail(payload: OrderDispatchedPayload) 
   payload = escapePayload(payload)
   try {
     const settings = await getStoreSettings()
+    const brand = emailPalette(settings.theme_color)
 
     if (settings.email_dispatched_enabled === false) {
       console.log('[Resend] Order dispatched emails are disabled in store settings. Skipping.')
@@ -299,7 +327,7 @@ export async function sendOrderDispatchedEmail(payload: OrderDispatchedPayload) 
                 </tr>
                 <tr style="border-top: 1px dashed #cbd5e1;">
                   <td style="padding: 8px 0 4px 0; color: #0f172a; font-weight: bold;">Amount to Pay on Delivery:</td>
-                  <td style="padding: 8px 0 4px 0; text-align: right; font-weight: 800; font-size: 15px; color: ${isCOD ? '#dc2626' : '#059669'};">
+                  <td style="padding: 8px 0 4px 0; text-align: right; font-weight: 800; font-size: 15px; color: ${isCOD ? '#dc2626' : brand[600]};">
                     ${isCOD ? `৳${payload.codAmount?.toLocaleString()} (Cash on Delivery)` : '৳0 (Fully Prepaid)'}
                   </td>
                 </tr>
@@ -480,6 +508,7 @@ export async function sendOrderUpdatedEmail(payload: OrderUpdatedPayload) {
   payload = escapePayload(payload)
   try {
     const settings = await getStoreSettings()
+    const brand = emailPalette(settings.theme_color)
     const apiKey = await getResendApiKey()
     if (!apiKey || !payload.toEmail || !payload.toEmail.includes('@')) {
       return { success: false, reason: 'No valid Resend API key or customer email' }
@@ -502,7 +531,7 @@ export async function sendOrderUpdatedEmail(payload: OrderUpdatedPayload) {
       const what = c.toQty <= 0
         ? `<span style="color: #b91c1c; font-weight: 700;">Removed</span> <span style="color: #64748b;">(was ${c.fromQty})</span>`
         : c.fromQty <= 0
-          ? `<span style="color: #047857; font-weight: 700;">Added</span> &times; <strong>${c.toQty}</strong>`
+          ? `<span style="color: ${brand[700]}; font-weight: 700;">Added</span> &times; <strong>${c.toQty}</strong>`
           : `<span style="color: #64748b; text-decoration: line-through;">${c.fromQty}</span> &rarr; <strong>${c.toQty}</strong>`
       return `
       <tr>
@@ -586,8 +615,8 @@ export async function sendOrderUpdatedEmail(payload: OrderUpdatedPayload) {
               </tr>
               ${discount > 0 ? `
               <tr>
-                <td style="padding: 4px 0; color: #10b981;">Discount</td>
-                <td style="padding: 4px 0; text-align: right; color: #10b981; font-weight: bold;">-৳${discount.toLocaleString()}</td>
+                <td style="padding: 4px 0; color: ${brand[500]};">Discount</td>
+                <td style="padding: 4px 0; text-align: right; color: ${brand[500]}; font-weight: bold;">-৳${discount.toLocaleString()}</td>
               </tr>` : ''}
               <tr>
                 <td style="padding: 4px 0;">Delivery Charge</td>
@@ -595,7 +624,7 @@ export async function sendOrderUpdatedEmail(payload: OrderUpdatedPayload) {
               </tr>
               <tr style="font-size: 16px; font-weight: 800; color: #0f172a;">
                 <td style="padding: 10px 0; border-top: 2px solid #e2e8f0;">New Total</td>
-                <td style="padding: 10px 0; border-top: 2px solid #e2e8f0; text-align: right; color: #059669;">৳${total.toLocaleString()}</td>
+                <td style="padding: 10px 0; border-top: 2px solid #e2e8f0; text-align: right; color: ${brand[600]};">৳${total.toLocaleString()}</td>
               </tr>
               ${advance > 0 ? `
               <tr>
@@ -666,6 +695,7 @@ export async function sendPromoEmail(
     }
 
     const settings = await getStoreSettings()
+    const brand = emailPalette(settings.theme_color)
     const storeName = settings.store_name || 'Online Store'
     const fromEmail = (settings.resend_from_email || process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev').trim()
     const sender = fromEmail.includes('<') ? fromEmail : `${storeName} <${fromEmail}>`
@@ -699,7 +729,7 @@ export async function sendPromoEmail(
 
             <!-- CTA Button -->
             <div style="text-align: center; margin-bottom: 24px;">
-              <a href="${fullCtaUrl}" style="display: inline-block; background-color: #10b981; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 9999px; font-size: 14px; font-weight: 700; box-shadow: 0 2px 4px rgba(16, 185, 129, 0.2);">
+              <a href="${fullCtaUrl}" style="display: inline-block; background-color: ${brand[500]}; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 9999px; font-size: 14px; font-weight: 700; box-shadow: 0 2px 4px ${brand.shadow500};">
                 ${ctaText} →
               </a>
             </div>
@@ -756,6 +786,7 @@ export async function sendDailyPendingOrdersSummary(targetEmail?: string) {
     }
 
     const settings = await getStoreSettings()
+    const brand = emailPalette(settings.theme_color)
     const storeName = settings.store_name || 'Online Store'
     const fromEmail = (settings.resend_from_email || process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev').trim()
     const sender = fromEmail.includes('<') ? fromEmail : `${storeName} <${fromEmail}>`
@@ -772,11 +803,51 @@ export async function sendDailyPendingOrdersSummary(targetEmail?: string) {
     const supabase = createAdminClient()
     const { data: pendingOrders, error: fetchErr } = await supabase
       .from('orders')
-      .select('*, order_items(*, products(name))')
+      .select(`*, order_items(${ORDER_ITEM_COLUMNS}, products(name))`)
       .in('order_status', ['Pending', 'Processing', 'Confirmed'])
       .order('created_at', { ascending: false })
 
     if (fetchErr) throw fetchErr
+
+    // Yesterday's sales: orders placed yesterday, Bangladesh time; cancelled ones aren't counted
+    const yesterdayKey = bdYesterdayKey()
+    const yesterday = dayRange(yesterdayKey)
+    const { data: yesterdayOrders, error: salesErr } = await fetchAllRows<any>(() =>
+      supabase
+        .from('orders')
+        .select('id, total_price, delivery_charge, order_status, payment_status, payment_details')
+        .gte('created_at', yesterday.startIso)
+        .lt('created_at', yesterday.endIso)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+    )
+    if (salesErr) console.warn('[Resend] Could not fetch yesterday\'s orders for digest:', salesErr.message)
+    const yesterdayCancelled = yesterdayOrders.filter((o) => isCancelledOrder(o)).length
+    const yesterdayValid = yesterdayOrders.filter((o) => !isCancelledOrder(o))
+    const yesterdayBilled = Math.round(yesterdayValid.reduce((sum, o) => sum + Number(o.total_price || 0), 0))
+    const yesterdayCollected = Math.round(yesterdayValid.reduce((sum, o) => sum + collectedAmount(o), 0))
+    const yesterdayLabel = new Date(`${yesterdayKey}T12:00:00Z`).toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
+
+    // Low stock: sold-out products first, then the lowest stock (limit set in Settings)
+    const lowStockLimit = settings.low_stock_threshold
+    const { data: stockRows, error: stockErr } = await fetchAllRows<any>(() =>
+      supabase
+        .from('products')
+        .select('id, name, stock')
+        .lte('stock', lowStockLimit)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+    )
+    if (stockErr) console.warn('[Resend] Could not fetch stock levels for digest:', stockErr.message)
+    const lowStockProducts = stockRows
+      .filter((p) => isOutOfStock(p.stock) || isLowStock(p.stock, lowStockLimit))
+      .sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0) || String(a.name).localeCompare(String(b.name)))
+    const LOW_STOCK_ROWS = 20
 
     // Query unread customer contact messages
     const { data: unreadContactMessages, error: msgErr } = await supabase
@@ -816,7 +887,7 @@ export async function sendDailyPendingOrdersSummary(targetEmail?: string) {
       return `
         <tr>
           <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #1e293b;">
-            <a href="${appUrl}/stradmn" style="color: #059669; font-weight: bold; text-decoration: none; font-family: monospace;">
+            <a href="${appUrl}/stradmn" style="color: ${brand[600]}; font-weight: bold; text-decoration: none; font-family: monospace;">
               #${shortId}
             </a>
             <div style="font-size: 10px; color: #64748b; margin-top: 2px;">
@@ -840,9 +911,20 @@ export async function sendDailyPendingOrdersSummary(targetEmail?: string) {
               <span style="font-size: 9px; font-weight: normal;">${o.payment_status}</span>
             </span>
           </td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #059669; text-align: right; font-weight: bold;">
+          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: ${brand[600]}; text-align: right; font-weight: bold;">
             ৳${total.toLocaleString()}
           </td>
+        </tr>
+      `
+    }).join('')
+
+    const lowStockRowsHtml = lowStockProducts.slice(0, LOW_STOCK_ROWS).map((p) => {
+      const stock = Number(p.stock) || 0
+      const label = stock <= 0 ? 'Out of stock' : `${stock} left`
+      return `
+        <tr>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #1e293b;">${escapeHtml(p.name)}</td>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; text-align: right; font-weight: bold; color: ${stock <= 0 ? '#b91c1c' : '#b45309'}; white-space: nowrap;">${label}</td>
         </tr>
       `
     }).join('')
@@ -896,9 +978,9 @@ export async function sendDailyPendingOrdersSummary(targetEmail?: string) {
                   <div style="font-size: 10px; font-weight: bold; color: #1e40af; text-transform: uppercase;">Pending</div>
                   <div style="font-size: 20px; font-weight: 900; color: #1e3a8a; margin-top: 3px;">${totalPendingCount}</div>
                 </td>
-                <td style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 12px 8px; text-align: center; width: 25%;">
-                  <div style="font-size: 10px; font-weight: bold; color: #065f46; text-transform: uppercase;">Total Value</div>
-                  <div style="font-size: 20px; font-weight: 900; color: #047857; margin-top: 3px;">৳${totalPendingAmount.toLocaleString()}</div>
+                <td style="background-color: ${brand[50]}; border: 1px solid ${brand[200]}; border-radius: 10px; padding: 12px 8px; text-align: center; width: 25%;">
+                  <div style="font-size: 10px; font-weight: bold; color: ${brand[800]}; text-transform: uppercase;">Total Value</div>
+                  <div style="font-size: 20px; font-weight: 900; color: ${brand[700]}; margin-top: 3px;">৳${totalPendingAmount.toLocaleString()}</div>
                 </td>
                 <td style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 12px 8px; text-align: center; width: 25%;">
                   <div style="font-size: 10px; font-weight: bold; color: #92400e; text-transform: uppercase;">Verification</div>
@@ -910,6 +992,30 @@ export async function sendDailyPendingOrdersSummary(targetEmail?: string) {
                 </td>
               </tr>
             </table>
+
+            <!-- Yesterday's Sales -->
+            <div style="border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 24px;">
+              <h3 style="font-size: 14px; font-weight: 700; color: #0f172a; margin: 0 0 10px 0;">Yesterday's sales · ${yesterdayLabel}</h3>
+              <table style="width: 100%; border-collapse: collapse;">
+                <tr>
+                  <td style="width: 33%; padding: 0 8px 0 0;">
+                    <div style="font-size: 10px; font-weight: bold; color: #64748b; text-transform: uppercase;">Orders</div>
+                    <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin-top: 3px;">${yesterdayValid.length}</div>
+                  </td>
+                  <td style="width: 33%; padding: 0 8px;">
+                    <div style="font-size: 10px; font-weight: bold; color: #64748b; text-transform: uppercase;">Total billed</div>
+                    <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin-top: 3px;">৳${yesterdayBilled.toLocaleString()}</div>
+                  </td>
+                  <td style="width: 34%; padding: 0 0 0 8px;">
+                    <div style="font-size: 10px; font-weight: bold; color: #64748b; text-transform: uppercase;">Collected so far</div>
+                    <div style="font-size: 20px; font-weight: 900; color: ${brand[700]}; margin-top: 3px;">৳${yesterdayCollected.toLocaleString()}</div>
+                  </td>
+                </tr>
+              </table>
+              <p style="font-size: 11px; color: #94a3b8; margin: 10px 0 0 0;">
+                Orders placed yesterday, Bangladesh time.${yesterdayCancelled > 0 ? ` ${yesterdayCancelled} cancelled order${yesterdayCancelled === 1 ? ' is' : 's are'} not counted.` : ''}
+              </p>
+            </div>
 
             <!-- Orders Table or Empty State -->
             ${totalPendingCount === 0 ? `
@@ -936,6 +1042,31 @@ export async function sendDailyPendingOrdersSummary(targetEmail?: string) {
                 </table>
               </div>
             `}
+
+            <!-- Low Stock -->
+            ${lowStockProducts.length > 0 ? `
+              <div style="margin-bottom: 24px;">
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px;">
+                  <tr>
+                    <td style="padding: 0;"><h3 style="font-size: 14px; font-weight: 700; color: #0f172a; margin: 0;">Low stock (${lowStockLimit} or fewer)</h3></td>
+                    <td style="padding: 0; text-align: right;"><a href="${appUrl}/stradmn/products" style="font-size: 11px; color: ${brand[700]}; text-decoration: none; font-weight: bold;">See all in Products →</a></td>
+                  </tr>
+                </table>
+                <table style="width: 100%; border-collapse: collapse;">
+                  <thead>
+                    <tr style="background-color: #f8fafc; font-size: 10px; text-transform: uppercase; color: #64748b; border-bottom: 2px solid #e2e8f0;">
+                      <th style="padding: 8px 10px; text-align: left;">Product</th>
+                      <th style="padding: 8px 10px; text-align: right;">In stock</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${lowStockRowsHtml}
+                  </tbody>
+                </table>
+                ${lowStockProducts.length > LOW_STOCK_ROWS ? `<p style="font-size: 11px; color: #64748b; margin: 8px 0 0 0;">and ${lowStockProducts.length - LOW_STOCK_ROWS} more in Products.</p>` : ''}
+                <p style="font-size: 11px; color: #94a3b8; margin: 8px 0 0 0;">The limit of ${lowStockLimit} is set in Settings › Automated Emails.</p>
+              </div>
+            ` : ''}
 
             <!-- Unread Customer Messages Section -->
             ${unreadMessagesCount > 0 ? `
@@ -1012,6 +1143,7 @@ export async function sendDailyPendingOrdersSummary(targetEmail?: string) {
 export async function sendPasswordResetEmail(payload: { toEmail: string; resetUrl: string }) {
   try {
     const settings = await getStoreSettings()
+    const brand = emailPalette(settings.theme_color)
     const apiKey = await getResendApiKey()
     if (!apiKey) {
       return { success: false, reason: 'No Resend API key configured' }
@@ -1034,7 +1166,7 @@ export async function sendPasswordResetEmail(payload: { toEmail: string; resetUr
             We received a request to reset the password for your account. Click the button below to choose a new password.
             This link expires in 1 hour and can only be used once.
           </p>
-          <a href="${resetUrl}" style="display: inline-block; background: #059669; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 22px; border-radius: 8px;">
+          <a href="${resetUrl}" style="display: inline-block; background: ${brand[600]}; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 22px; border-radius: 8px;">
             Choose a new password
           </a>
           <p style="margin: 24px 0 0 0; font-size: 12px; line-height: 1.6; color: #94a3b8;">

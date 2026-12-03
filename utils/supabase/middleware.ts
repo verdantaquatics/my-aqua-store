@@ -83,9 +83,10 @@ export async function updateSession(request: NextRequest) {
     }
 
     // Role-Based Route Protection:
-    // 'staff' role cannot access /stradmn/stats, /stradmn/settings, /stradmn/staff, or /stradmn/promotions
+    // 'staff' role cannot access /stradmn/stats, /stradmn/accounts, /stradmn/settings, /stradmn/staff, or /stradmn/promotions
     const isRestrictedForStaff = (
       pathname.startsWith('/stradmn/stats') ||
+      pathname.startsWith('/stradmn/accounts') ||
       pathname.startsWith('/stradmn/settings') ||
       pathname.startsWith('/stradmn/staff') ||
       pathname.startsWith('/stradmn/promotions')

@@ -8,6 +8,7 @@ import {
 } from '@/utils/inventory'
 import { sendOrderDispatchedEmail, sendOrderCancelledEmail, sendOrderUpdatedEmail, OrderItemChange } from '@/utils/email'
 import { resolveProductVariant, PricingError } from '@/utils/order-pricing'
+import { ORDER_ITEM_COLUMNS } from '@/utils/order-columns'
 
 export const dynamic = 'force-dynamic'
 
@@ -64,7 +65,7 @@ export async function PUT(request: NextRequest) {
     // 1. Fetch existing order
     const { data: existingOrder, error: fetchError } = await adminDb
       .from('orders')
-      .select('*, order_items(*, products(name))')
+      .select(`*, order_items(${ORDER_ITEM_COLUMNS}, products(name))`)
       .eq('id', id)
       .single()
 
@@ -387,7 +388,7 @@ export async function PUT(request: NextRequest) {
     // 8. Fetch complete updated order with items and products
     const { data: updatedOrder, error: reloadError } = await adminDb
       .from('orders')
-      .select('*, order_items(*, products(name))')
+      .select(`*, order_items(${ORDER_ITEM_COLUMNS}, products(name))`)
       .eq('id', id)
       .single()
 

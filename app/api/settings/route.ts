@@ -7,8 +7,10 @@ import {
   SECRET_SETTING_KEYS,
   isMaskedSecret,
   maskSecretSettings,
-  normalizeCheckoutLabels
+  normalizeCheckoutLabels,
+  normalizeLowStockThreshold
 } from '@/utils/settings'
+import { normalizeStorefrontTheme } from '@/utils/storefront-themes'
 import { formatExternalUrl, safeSiteLink } from '@/utils/url'
 import { verifyStaffAuth } from '@/utils/auth'
 import { revalidateStorefront } from '@/utils/revalidate'
@@ -71,6 +73,7 @@ export async function PUT(request: NextRequest) {
         ? (safeSiteLink(body.hero_button_link) || '/products')
         : current.hero_button_link,
       theme_color: body.theme_color || current.theme_color || 'emerald',
+      storefront_theme: body.storefront_theme !== undefined ? normalizeStorefrontTheme(body.storefront_theme) : current.storefront_theme,
       cod_enabled: body.cod_enabled !== undefined ? Boolean(body.cod_enabled) : current.cod_enabled,
       cod_prepay_delivery: body.cod_prepay_delivery !== undefined ? Boolean(body.cod_prepay_delivery) : current.cod_prepay_delivery,
       bkash_enabled: body.bkash_enabled !== undefined ? Boolean(body.bkash_enabled) : current.bkash_enabled,
@@ -86,6 +89,7 @@ export async function PUT(request: NextRequest) {
       daily_digest_enabled: body.daily_digest_enabled !== undefined ? Boolean(body.daily_digest_enabled) : current.daily_digest_enabled,
       daily_digest_time: body.daily_digest_time !== undefined ? body.daily_digest_time : current.daily_digest_time,
       daily_digest_email: body.daily_digest_email !== undefined ? body.daily_digest_email : current.daily_digest_email,
+      low_stock_threshold: body.low_stock_threshold !== undefined ? normalizeLowStockThreshold(body.low_stock_threshold) : current.low_stock_threshold,
       bkash_api_url: body.bkash_api_url !== undefined ? body.bkash_api_url : current.bkash_api_url,
       bkash_app_key: body.bkash_app_key !== undefined ? body.bkash_app_key : current.bkash_app_key,
       bkash_app_secret: body.bkash_app_secret !== undefined ? body.bkash_app_secret : current.bkash_app_secret,
@@ -201,6 +205,12 @@ export async function PUT(request: NextRequest) {
       console.warn('store_settings is missing columns (run the latest SQL migration):', skippedColumns.join(', '))
     }
 
+    // Only warn about settings the owner actually changed: an untouched new setting
+    // (still at its default because its column doesn't exist yet) loses nothing
+    const lostChanges = skippedColumns.filter(
+      (key) => JSON.stringify((updatedPayload as Record<string, unknown>)[key]) !== JSON.stringify((current as unknown as Record<string, unknown>)[key])
+    )
+
     // Clear server in-memory cache
     invalidateSettingsCache()
     revalidateStorefront()
@@ -210,8 +220,8 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: maskSecretSettings(fresh),
-      ...(skippedColumns.length > 0
-        ? { warning: `Some settings could not be saved until the latest SQL migration is run: ${skippedColumns.join(', ')}` }
+      ...(lostChanges.length > 0
+        ? { warning: `Some settings could not be saved until the latest SQL migration is run: ${lostChanges.join(', ')}` }
         : {})
     })
   } catch (error: any) {

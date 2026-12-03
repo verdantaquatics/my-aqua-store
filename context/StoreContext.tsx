@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { PublicStoreSettings } from '@/utils/settings'
 import { createClient } from '@/utils/supabase/client'
+import { normalizeStorefrontTheme, type StorefrontThemeId } from '@/utils/storefront-themes'
 
 export interface CategoryItem {
   id: string
@@ -17,6 +18,9 @@ interface StoreContextType {
   categories: CategoryItem[]
   isAdmin: boolean
   updateClientSettings: (newSettings: Partial<PublicStoreSettings>) => void
+  /** A theme opened with ?theme= (this browser tab only, see components/ThemePreview.tsx) */
+  previewTheme: StorefrontThemeId | null
+  setPreviewTheme: (theme: StorefrontThemeId | null) => void
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined)
@@ -35,6 +39,7 @@ export function StoreProvider({
   const [settings, setSettings] = useState<PublicStoreSettings>(initialSettings)
   const [categories, setCategories] = useState<CategoryItem[]>(initialCategories)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [previewTheme, setPreviewTheme] = useState<StorefrontThemeId | null>(null)
   const supabase = createClient()
 
   // The root layout persists across navigations and router.refresh(), so re-sync
@@ -92,7 +97,7 @@ export function StoreProvider({
   }
 
   return (
-    <StoreContext.Provider value={{ settings, categories, isAdmin, updateClientSettings }}>
+    <StoreContext.Provider value={{ settings, categories, isAdmin, updateClientSettings, previewTheme, setPreviewTheme }}>
       {children}
     </StoreContext.Provider>
   )
@@ -104,4 +109,25 @@ export function useStore() {
     throw new Error('useStore must be used within a StoreProvider')
   }
   return context
+}
+
+// The dashboard and printable invoices always use Classic (see app/stradmn/layout.tsx)
+const ThemeOverrideContext = createContext<StorefrontThemeId | null>(null)
+
+export function ClassicThemeScope({ children }: { children: React.ReactNode }) {
+  return (
+    <ThemeOverrideContext.Provider value="classic">
+      {/* display: contents adds no box; it only carries the Classic CSS variables */}
+      <div data-theme="classic" className="contents text-slate-900">
+        {children}
+      </div>
+    </ThemeOverrideContext.Provider>
+  )
+}
+
+/** The storefront theme to render: a ?theme= preview in this tab, else the one saved in Settings */
+export function useStorefrontTheme(): StorefrontThemeId {
+  const override = useContext(ThemeOverrideContext)
+  const { settings, previewTheme } = useStore()
+  return override || previewTheme || normalizeStorefrontTheme(settings.storefront_theme)
 }

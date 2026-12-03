@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/utils/supabase/server'
-import { PUBLIC_PRODUCT_COLUMNS, toListingProducts } from '@/utils/product-columns'
+import { toListingProducts } from '@/utils/product-columns'
+import { fetchSoldItems, fetchVisibleProducts, tallySales } from '@/utils/storefront-data'
 import { getPublicSettings } from '@/utils/settings'
 import { notFound } from 'next/navigation'
 import CollectionPageClient from '@/components/CollectionPageClient'
@@ -29,28 +30,17 @@ export default async function BestSellerCollectionPage() {
   const supabase = createAdminClient()
   const autoBestSeller = settings.auto_best_seller !== false
 
-  const [{ data: categories }, { data: allProducts }, { data: allTimeItems }] = await Promise.all([
+  const [{ data: categories }, allProducts, allTimeItems] = await Promise.all([
     supabase.from('categories').select('*').order('name'),
-    supabase.from('products').select(PUBLIC_PRODUCT_COLUMNS).eq('is_hidden', false),
-    // All-time sales calculation from non-cancelled orders
-    autoBestSeller
-      ? supabase
-          .from('order_items')
-          .select('product_id, quantity, orders!inner(created_at, order_status)')
-          .neq('orders.order_status', 'Cancelled')
-      : Promise.resolve({ data: [] as any[] })
+    fetchVisibleProducts(supabase),
+    // All-time sales calculation from non-cancelled orders (paged past 1,000 items)
+    autoBestSeller ? fetchSoldItems(supabase) : Promise.resolve([])
   ])
 
-  let bestSellerProducts = allProducts || []
+  let bestSellerProducts = allProducts
 
   if (autoBestSeller) {
-    const salesMap: Record<string, number> = {}
-    ;(allTimeItems || []).forEach((item: any) => {
-      const pid = item.product_id
-      if (pid) {
-        salesMap[pid] = (salesMap[pid] || 0) + Number(item.quantity || 1)
-      }
-    })
+    const salesMap = tallySales(allTimeItems)
 
     bestSellerProducts = [...bestSellerProducts]
       .filter((p) => (salesMap[p.id] || 0) > 0 || Boolean(p.is_best_seller))

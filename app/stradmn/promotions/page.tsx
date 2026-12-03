@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/utils/supabase/server'
 import AdminPromotionsClient from '@/components/AdminPromotionsClient'
+import { fetchAllRows } from '@/utils/postgrest'
 
 export const revalidate = 0
 
@@ -10,9 +11,14 @@ export default async function AdminPromotionsPage() {
   const [promotionsRes, promoCodesRes, productsRes, categoriesRes, customersRes] = await Promise.all([
     supabase.from('promotions').select('*').order('created_at', { ascending: false }),
     supabase.from('promo_codes').select('*').order('created_at', { ascending: false }),
-    supabase.from('products').select('id, name, price, images, is_hidden').order('name', { ascending: true }),
+    fetchAllRows(() =>
+      supabase.from('products').select('id, name, price, images, is_hidden').order('name', { ascending: true }).order('id', { ascending: true })
+    ),
     supabase.from('categories').select('id, name').order('name', { ascending: true }),
-    supabase.from('customers').select('id, email, full_name').neq('email', '')
+    // Every customer with an email (a plain select stops at 1,000)
+    fetchAllRows(() =>
+      supabase.from('customers').select('id, email, full_name').neq('email', '').order('created_at', { ascending: true }).order('id', { ascending: true })
+    )
   ])
 
   return (

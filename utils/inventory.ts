@@ -106,6 +106,141 @@ export async function syncOrderStock(
   return { changes: [], shortages: [], holdsStock: orderHoldsStock(order) }
 }
 
+/** How many times a stock update is retried when another update to the same product gets in first */
+const MAX_STOCK_ATTEMPTS = 5
+
+interface StockRow {
+  id: string
+  stock: number | null
+  variations: any
+  updated_at?: string | null
+}
+
+interface StockResult {
+  stock: number
+  variations?: any
+  /** Deductions only: units of the chosen product/variant in stock beforehand */
+  available?: number
+}
+
+function isMissingUpdatedAtColumn(error: any): boolean {
+  const text = `${error?.code || ''} ${error?.message || ''}`
+  return error?.code === '42703' || /updated_at/.test(text)
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Read a product, work out its new stock, and save it only if nobody changed the product in
+ * between (compare-and-swap on updated_at, which the trg_products_updated_at trigger bumps on
+ * every save). If another update got in first, read again and retry. On a database without
+ * the updated_at column it saves without the check, as before.
+ */
+async function updateProductStock(
+  supabase: SupabaseClient,
+  productId: string,
+  compute: (prod: StockRow) => StockResult,
+  action: string
+): Promise<StockChange | null> {
+  let checkVersion = true
+
+  for (let attempt = 1; attempt <= MAX_STOCK_ATTEMPTS; attempt++) {
+    const { data, error } = await supabase
+      .from('products')
+      .select(checkVersion ? 'id, stock, variations, updated_at' : 'id, stock, variations')
+      .eq('id', productId)
+      .single()
+
+    if (error && checkVersion && isMissingUpdatedAtColumn(error)) {
+      checkVersion = false
+      attempt--
+      continue
+    }
+    const prod = data as StockRow | null
+    if (error || !prod) {
+      console.error(`Failed to fetch product ${productId} for stock ${action}:`, error)
+      return null
+    }
+
+    const before = Number(prod.stock) || 0
+    const next = compute(prod)
+    const patch = next.variations !== undefined ? { stock: next.stock, variations: next.variations } : { stock: next.stock }
+
+    let query = supabase.from('products').update(patch).eq('id', productId)
+    const version = checkVersion ? prod.updated_at : null
+    if (version) query = query.eq('updated_at', version)
+    const { data: saved, error: saveError } = await query.select('id')
+
+    if (saveError) {
+      console.error(`Failed to save stock ${action} for product ${productId}:`, saveError)
+      return null
+    }
+    if (saved && saved.length > 0) {
+      return {
+        productId,
+        before,
+        after: next.stock,
+        ...(next.available !== undefined ? { available: next.available } : {})
+      }
+    }
+    // Nothing matched: without a version check the product is gone; with one, another
+    // update got in first, so read the new stock and try again
+    if (!version) return null
+    await pause(15 + Math.floor(Math.random() * 35) * attempt)
+  }
+
+  console.error(`Stock ${action} for product ${productId} gave up after ${MAX_STOCK_ATTEMPTS} attempts: the product kept changing`)
+  return null
+}
+
+function hasVariantOptions(variations: any): boolean {
+  return Boolean(
+    variations &&
+    typeof variations === 'object' &&
+    Array.isArray(variations.options) &&
+    variations.options.length > 0
+  )
+}
+
+/**
+ * Change the stock of the chosen value in each variation group by `delta`, and return the
+ * new variations plus how many units of the chosen variant were in stock before
+ */
+function adjustVariantStock(
+  variations: any,
+  selectedVariations: Record<string, string> | null | undefined,
+  delta: number
+): { variations: any; available: number } {
+  const selectedVar = selectedVariations || {}
+  let available = Infinity
+  const options = variations.options.map((opt: any) => {
+    const selectedVal = selectedVar[opt.name] || selectedVar[opt.name?.toLowerCase()]
+    if (selectedVal && Array.isArray(opt.values)) {
+      return {
+        ...opt,
+        values: opt.values.map((v: any) => {
+          if (v.label === selectedVal && typeof v.stock === 'number') {
+            const current = Number(v.stock) || 0
+            available = Math.min(available, current)
+            return { ...v, stock: Math.max(0, current + delta) }
+          }
+          return v
+        })
+      }
+    }
+    return opt
+  })
+  return { variations: { ...variations, options }, available }
+}
+
+/** Total stock is the sum of the first variation group's values (when it has values) */
+function totalFromVariations(variations: any): number | null {
+  const primaryOpt = variations.options[0]
+  return primaryOpt && Array.isArray(primaryOpt.values)
+    ? primaryOpt.values.reduce((sum: number, v: any) => sum + (Number(v.stock) || 0), 0)
+    : null
+}
+
 /**
  * Increment / restore stock for a single product and its selected variations
  */
@@ -117,57 +252,15 @@ export async function restoreProductStock(
 ): Promise<StockChange | null> {
   if (!productId || quantity <= 0) return null
 
-  const { data: prod, error } = await supabase
-    .from('products')
-    .select('id, stock, variations')
-    .eq('id', productId)
-    .single()
-
-  if (error || !prod) {
-    console.error(`Failed to fetch product ${productId} for stock restoration:`, error)
-    return null
-  }
-  const before = Number(prod.stock) || 0
-
-  let updatedVariations = prod.variations
-  if (
-    updatedVariations &&
-    typeof updatedVariations === 'object' &&
-    Array.isArray(updatedVariations.options) &&
-    updatedVariations.options.length > 0
-  ) {
-    const selectedVar = selectedVariations || {}
-    updatedVariations.options = updatedVariations.options.map((opt: any) => {
-      const selectedVal = selectedVar[opt.name] || selectedVar[opt.name?.toLowerCase()]
-      if (selectedVal && Array.isArray(opt.values)) {
-        opt.values = opt.values.map((v: any) => {
-          if (v.label === selectedVal && typeof v.stock === 'number') {
-            v.stock = (Number(v.stock) || 0) + quantity
-          }
-          return v
-        })
-      }
-      return opt
-    })
-
-    const primaryOpt = updatedVariations.options[0]
-    const totalStock = primaryOpt && Array.isArray(primaryOpt.values)
-      ? primaryOpt.values.reduce((sum: number, v: any) => sum + (Number(v.stock) || 0), 0)
-      : (Number(prod.stock) || 0) + quantity
-
-    await supabase
-      .from('products')
-      .update({ stock: totalStock, variations: updatedVariations })
-      .eq('id', productId)
-    return { productId, before, after: totalStock }
-  } else {
-    const after = before + quantity
-    await supabase
-      .from('products')
-      .update({ stock: after })
-      .eq('id', productId)
-    return { productId, before, after }
-  }
+  return updateProductStock(supabase, productId, (prod) => {
+    const current = Number(prod.stock) || 0
+    if (hasVariantOptions(prod.variations)) {
+      const { variations } = adjustVariantStock(prod.variations, selectedVariations, quantity)
+      const total = totalFromVariations(variations)
+      return { stock: total ?? current + quantity, variations }
+    }
+    return { stock: current + quantity }
+  }, 'restoration')
 }
 
 /**
@@ -181,60 +274,19 @@ export async function deductProductStock(
 ): Promise<StockChange | null> {
   if (!productId || quantity <= 0) return null
 
-  const { data: prod, error } = await supabase
-    .from('products')
-    .select('id, stock, variations')
-    .eq('id', productId)
-    .single()
-
-  if (error || !prod) {
-    console.error(`Failed to fetch product ${productId} for stock deduction:`, error)
-    return null
-  }
-  const before = Number(prod.stock) || 0
-
-  let updatedVariations = prod.variations
-  if (
-    updatedVariations &&
-    typeof updatedVariations === 'object' &&
-    Array.isArray(updatedVariations.options) &&
-    updatedVariations.options.length > 0
-  ) {
-    const selectedVar = selectedVariations || {}
-    // Units of the chosen variant that were available before this deduction
-    let available = Infinity
-    updatedVariations.options = updatedVariations.options.map((opt: any) => {
-      const selectedVal = selectedVar[opt.name] || selectedVar[opt.name?.toLowerCase()]
-      if (selectedVal && Array.isArray(opt.values)) {
-        opt.values = opt.values.map((v: any) => {
-          if (v.label === selectedVal && typeof v.stock === 'number') {
-            available = Math.min(available, Number(v.stock) || 0)
-            v.stock = Math.max(0, (Number(v.stock) || 0) - quantity)
-          }
-          return v
-        })
+  return updateProductStock(supabase, productId, (prod) => {
+    const current = Number(prod.stock) || 0
+    if (hasVariantOptions(prod.variations)) {
+      const { variations, available } = adjustVariantStock(prod.variations, selectedVariations, -quantity)
+      const total = totalFromVariations(variations)
+      return {
+        stock: total ?? Math.max(0, current - quantity),
+        variations,
+        available: available === Infinity ? current : available
       }
-      return opt
-    })
-
-    const primaryOpt = updatedVariations.options[0]
-    const totalStock = primaryOpt && Array.isArray(primaryOpt.values)
-      ? primaryOpt.values.reduce((sum: number, v: any) => sum + (Number(v.stock) || 0), 0)
-      : Math.max(0, (Number(prod.stock) || 0) - quantity)
-
-    await supabase
-      .from('products')
-      .update({ stock: totalStock, variations: updatedVariations })
-      .eq('id', productId)
-    return { productId, before, after: totalStock, available: available === Infinity ? before : available }
-  } else {
-    const after = Math.max(0, before - quantity)
-    await supabase
-      .from('products')
-      .update({ stock: after })
-      .eq('id', productId)
-    return { productId, before, after, available: before }
-  }
+    }
+    return { stock: Math.max(0, current - quantity), available: current }
+  }, 'deduction')
 }
 
 /**

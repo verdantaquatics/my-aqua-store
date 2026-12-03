@@ -11,8 +11,12 @@ import { useCart } from '@/context/CartContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { resolveVariantSelection, isProductAvailable } from '@/utils/variations'
 import { firstPhoto } from '@/utils/media'
-import { useStore } from '@/context/StoreContext'
+import dynamic from 'next/dynamic'
+import { useStore, useStorefrontTheme } from '@/context/StoreContext'
 import ProductCard, { Product, Category, extractProductOptions } from '@/components/ProductCard'
+
+// The other themes' sections (heading + four cards) load only when one of them is active
+const ThemedShowcase = dynamic(() => import('@/components/themes/ThemedShowcase'))
 
 interface ShowcaseSectionProps {
   title: string
@@ -363,7 +367,22 @@ export default function ShowcaseSection({
   bgStyle = 'bg-white'
 }: ShowcaseSectionProps) {
   const { t } = useLanguage()
+  const theme = useStorefrontTheme()
   if (!products || products.length === 0) return null
+
+  if (theme !== 'classic') {
+    return (
+      <ThemedShowcase
+        theme={theme}
+        title={title}
+        badgeText={badgeText}
+        type={type}
+        viewAllHref={viewAllHref}
+        products={products}
+        categories={categories}
+      />
+    )
+  }
 
   // Top 4 products for desktop grid (including #1)
   const desktopProducts = products.slice(0, 4)

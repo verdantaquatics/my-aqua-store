@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/utils/supabase/server'
-import { PUBLIC_PRODUCT_COLUMNS, toListingProducts } from '@/utils/product-columns'
+import { toListingProducts } from '@/utils/product-columns'
+import { fetchSoldItems, fetchVisibleProducts, tallySales } from '@/utils/storefront-data'
 import HomePageClient from '@/components/HomePageClient'
 import JsonLd from '@/components/JsonLd'
 import type { Metadata } from 'next'
@@ -44,35 +45,16 @@ export default async function HomePage() {
   const supabase = createAdminClient()
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
 
-  const [{ data: categories }, { data: products }, { data: allTimeItems }] = await Promise.all([
+  const [{ data: categories }, products, allTimeItems] = await Promise.all([
     supabase.from('categories').select('*').order('name'),
-    supabase
-      .from('products')
-      .select(PUBLIC_PRODUCT_COLUMNS)
-      .eq('is_hidden', false)
-      .order('created_at', { ascending: false }),
-    // Non-cancelled order items for Best Seller & Trending calculations
-    supabase
-      .from('order_items')
-      .select('product_id, quantity, orders!inner(created_at, order_status)')
-      .neq('orders.order_status', 'Cancelled')
+    // Every visible product, newest first (paged past 1,000)
+    fetchVisibleProducts(supabase),
+    // Non-cancelled order items for Best Seller & Trending calculations (paged past 1,000)
+    fetchSoldItems(supabase)
   ])
 
-  const allTimeSales: Record<string, number> = {}
-  const last30DaysSales: Record<string, number> = {}
-
-  if (allTimeItems) {
-    allTimeItems.forEach((item: any) => {
-      const pid = item.product_id
-      const qty = Number(item.quantity || 1)
-      if (pid) {
-        allTimeSales[pid] = (allTimeSales[pid] || 0) + qty
-        if (item.orders?.created_at && new Date(item.orders.created_at) >= new Date(thirtyDaysAgo)) {
-          last30DaysSales[pid] = (last30DaysSales[pid] || 0) + qty
-        }
-      }
-    })
-  }
+  const allTimeSales = tallySales(allTimeItems)
+  const last30DaysSales = tallySales(allTimeItems, thirtyDaysAgo)
 
   const settings = await getPublicSettings()
 

@@ -17,6 +17,9 @@ import dynamic from 'next/dynamic'
 import ImageUploader from '@/components/ImageUploader'
 import HeroLinkPicker from '@/components/HeroLinkPicker'
 import AdminSidebar from '@/components/AdminSidebar'
+import StorefrontThemePicker from '@/components/StorefrontThemePicker'
+import { normalizeStorefrontTheme } from '@/utils/storefront-themes'
+import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/utils/stock-levels'
 import {
   BarChart3, ShoppingBag, Package, LogOut, Settings, Save,
   Check, AlertCircle, RefreshCw, Upload, Sparkles, Truck,
@@ -42,6 +45,8 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
   const { updateClientSettings, categories: storeCategories } = useStore()
 
   const [settings, setSettings] = useState<StoreSettings>(initialSettings)
+  // The storefront theme customers see now (changes only when settings are saved)
+  const [liveStorefrontTheme, setLiveStorefrontTheme] = useState(normalizeStorefrontTheme(initialSettings.storefront_theme))
   const [activeTab, setActiveTab] = useState<'branding' | 'hero' | 'collections' | 'payment' | 'shipping' | 'emails' | 'tracking' | 'about' | 'seo'>('branding')
   const [saving, setSaving] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
@@ -117,6 +122,7 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
 
       if (response.data?.success) {
         setSettings(response.data.data)
+        setLiveStorefrontTheme(normalizeStorefrontTheme(response.data.data?.storefront_theme))
         updateClientSettings(response.data.data)
         if (response.data.warning) setErrorMsg(response.data.warning)
         setSaveSuccess(true)
@@ -428,6 +434,13 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
                     ))}
                   </div>
                 </div>
+
+                {/* Storefront theme (fonts, greys, corners, home layout, product cards) */}
+                <StorefrontThemePicker
+                  value={normalizeStorefrontTheme(settings.storefront_theme)}
+                  liveTheme={liveStorefrontTheme}
+                  onChange={(theme) => setSettings({ ...settings, storefront_theme: theme })}
+                />
 
               </div>
             </div>
@@ -2501,6 +2514,35 @@ export default function AdminSettingsClient({ initialSettings }: AdminSettingsCl
                       </div>
                     </div>
                   )}
+                </div>
+
+                {/* 4. LOW-STOCK LEVEL (also used by Analytics and the Products filter) */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-5 space-y-3">
+                  <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+                    <Package className="h-4 w-4 text-brand-600" />
+                    <label htmlFor="low-stock-threshold" className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                      Low-Stock Level
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="low-stock-threshold"
+                      type="number"
+                      min={0}
+                      max={1000}
+                      step={1}
+                      value={settings.low_stock_threshold ?? DEFAULT_LOW_STOCK_THRESHOLD}
+                      onChange={(e) => {
+                        const n = Math.floor(Number(e.target.value))
+                        setSettings({ ...settings, low_stock_threshold: Number.isFinite(n) ? Math.min(1000, Math.max(0, n)) : DEFAULT_LOW_STOCK_THRESHOLD })
+                      }}
+                      className="w-24 rounded border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-500 bg-white font-semibold"
+                    />
+                    <span className="text-xs text-slate-600">units or fewer</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Products in stock at this level or below are listed as low stock in the daily digest, in Analytics and under the Products page's "Low stock" filter. Use 0 to flag only sold-out products.
+                  </p>
                 </div>
 
               </div>

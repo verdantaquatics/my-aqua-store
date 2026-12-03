@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/utils/supabase/server'
 import { sendInvoiceEmail } from '@/utils/email'
 import { verifyStaffAuth } from '@/utils/auth'
+import { ORDER_ITEM_COLUMNS } from '@/utils/order-columns'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
 
     const { data: order, error } = await supabase
       .from('orders')
-      .select('*, order_items(*, products(name))')
+      .select(`*, order_items(${ORDER_ITEM_COLUMNS}, products(name))`)
       .eq('id', order_id)
       .single()
 

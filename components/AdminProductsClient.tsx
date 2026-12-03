@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { useStore } from '@/context/StoreContext'
+import { DEFAULT_LOW_STOCK_THRESHOLD, isLowStock, isOutOfStock } from '@/utils/stock-levels'
 import { useLanguage } from '@/context/LanguageContext'
 import ImageUploader, { compressImage, readUploadResponse } from '@/components/ImageUploader'
 import AdminSidebar from '@/components/AdminSidebar'
@@ -47,14 +48,24 @@ export interface Product {
   is_best_seller?: boolean
   is_trending?: boolean
   is_hidden?: boolean
+  // Set by the database on every change; sent back on save so a stale form can't overwrite newer stock
+  updated_at?: string
 }
 
 interface AdminProductsProps {
   initialProducts: Product[]
   initialCategories: Category[]
+  // Cost prices and margins are shown to the shop owner and admins only
+  canSeeCost?: boolean
+  lowStockThreshold?: number
 }
 
-export default function AdminProductsClient({ initialProducts, initialCategories }: AdminProductsProps) {
+export default function AdminProductsClient({
+  initialProducts,
+  initialCategories,
+  canSeeCost = false,
+  lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD
+}: AdminProductsProps) {
   const router = useRouter()
   const supabase = createClient()
   const { settings } = useStore()
@@ -105,6 +116,10 @@ export default function AdminProductsClient({ initialProducts, initialCategories
 
   // Search Filter State
   const [searchQuery, setSearchQuery] = useState('')
+  // Stock filter: everything, in stock but at/below the low-stock level, or sold out
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>('all')
+  const lowStockCount = products.filter((p) => isLowStock(p.stock, lowStockThreshold)).length
+  const outOfStockCount = products.filter((p) => isOutOfStock(p.stock)).length
 
   const handleSort = (field: 'info' | 'category' | 'pricing' | 'stock') => {
     if (sortField === field) {
@@ -133,6 +148,8 @@ export default function AdminProductsClient({ initialProducts, initialCategories
 
   // Filtered Products by Search Query
   const filteredProducts = sortedProducts.filter((product) => {
+    if (stockFilter === 'low' && !isLowStock(product.stock, lowStockThreshold)) return false
+    if (stockFilter === 'out' && !isOutOfStock(product.stock)) return false
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase().trim()
     const matchName = product.name.toLowerCase().includes(q)
@@ -140,7 +157,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
     const matchCat = (product.categories?.name || '').toLowerCase().includes(q)
     const matchDesc = (product.description || '').toLowerCase().includes(q)
     const matchPrice = String(product.price).includes(q)
-    const matchCost = product.buying_price ? String(product.buying_price).includes(q) : false
+    const matchCost = canSeeCost && product.buying_price ? String(product.buying_price).includes(q) : false
     return matchName || matchSlug || matchCat || matchDesc || matchPrice || matchCost
   })
 
@@ -162,6 +179,11 @@ export default function AdminProductsClient({ initialProducts, initialCategories
         body: JSON.stringify({ id: product.id, is_hidden: newHidden })
       })
       if (!res.ok) throw new Error('Failed to update visibility')
+      // Keep the new updated_at, so the edit form doesn't mistake this change for someone else's
+      const resJson = await res.json().catch(() => null)
+      if (resJson?.data?.id) {
+        setProducts((prev) => prev.map((p) => p.id === product.id ? { ...p, ...resJson.data, categories: p.categories } : p))
+      }
     } catch (err: any) {
       console.error(err)
       setProducts((prev) => prev.map((p) => p.id === product.id ? { ...p, is_hidden: !newHidden } : p))
@@ -286,7 +308,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
         is_hidden: isHidden,
         price: Number(price),
         old_price: oldPrice ? Number(oldPrice) : 0,
-        buying_price: buyingPrice ? Number(buyingPrice) : 0,
+        ...(canSeeCost ? { buying_price: buyingPrice ? Number(buyingPrice) : 0 } : {}),
         stock: finalStock,
         short_description: shortDescription.trim(),
         description,
@@ -380,6 +402,8 @@ export default function AdminProductsClient({ initialProducts, initialCategories
     try {
       const payload = {
         id: editingProduct.id,
+        // Refused by the server if the product changed after this form was opened
+        expected_updated_at: editingProduct.updated_at || undefined,
         name: editName,
         slug,
         category_id: primaryCategoryId,
@@ -389,7 +413,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
         is_hidden: editIsHidden,
         price: Number(editPrice),
         old_price: editOldPrice ? Number(editOldPrice) : 0,
-        buying_price: editBuyingPrice ? Number(editBuyingPrice) : 0,
+        ...(canSeeCost ? { buying_price: editBuyingPrice ? Number(editBuyingPrice) : 0 } : {}),
         stock: finalStock,
         short_description: editShortDescription.trim(),
         description: editDescription,
@@ -737,7 +761,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
 
                     {/* Price, Cost & Stock */}
                     <div className="space-y-2">
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+                      <div className={`grid grid-cols-2 ${canSeeCost ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2.5 sm:gap-3`}>
                         <div>
                           <label className="block text-[10px] sm:text-xs font-bold text-slate-700 uppercase mb-1">Selling Price (৳) *</label>
                           <input
@@ -750,6 +774,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                           />
                         </div>
 
+                        {canSeeCost && (
                         <div>
                           <label className="block text-[10px] sm:text-xs font-bold text-slate-700 uppercase mb-1 flex items-center justify-between">
                             <span>Buying Cost (৳)</span>
@@ -763,6 +788,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                             className="w-full rounded-xl border border-amber-200/80 bg-amber-50/20 px-3 py-2 text-xs outline-none focus:border-amber-500 font-semibold"
                           />
                         </div>
+                        )}
 
                         <div>
                           <label className="block text-[10px] sm:text-xs font-bold text-slate-700 uppercase mb-1">Old Price (৳)</label>
@@ -791,7 +817,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                       </div>
 
                       {/* Live Gross Margin Calculation */}
-                      {price && Number(price) > 0 && buyingPrice && Number(buyingPrice) > 0 && (
+                      {canSeeCost && price && Number(price) > 0 && buyingPrice && Number(buyingPrice) > 0 && (
                         <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px]">
                           <span className="text-emerald-800 font-medium">Estimated Gross Profit:</span>
                           <span className="font-bold text-emerald-700">
@@ -961,7 +987,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
 
                     {/* Price, Cost & Stock */}
                     <div className="space-y-2">
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+                      <div className={`grid grid-cols-2 ${canSeeCost ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2.5 sm:gap-3`}>
                         <div>
                           <label className="block text-[10px] sm:text-xs font-bold text-slate-700 uppercase mb-1">Selling Price (৳) *</label>
                           <input
@@ -973,6 +999,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                           />
                         </div>
 
+                        {canSeeCost && (
                         <div>
                           <label className="block text-[10px] sm:text-xs font-bold text-slate-700 uppercase mb-1 flex items-center justify-between">
                             <span>Buying Cost (৳)</span>
@@ -986,6 +1013,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                             className="w-full rounded-xl border border-amber-200/80 bg-amber-50/20 px-3 py-2 text-xs outline-none focus:border-amber-500 font-semibold"
                           />
                         </div>
+                        )}
 
                         <div>
                           <label className="block text-[10px] sm:text-xs font-bold text-slate-700 uppercase mb-1">Old Price (৳)</label>
@@ -1013,7 +1041,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                       </div>
 
                       {/* Live Gross Margin Calculation */}
-                      {editPrice && Number(editPrice) > 0 && editBuyingPrice && Number(editBuyingPrice) > 0 && (
+                      {canSeeCost && editPrice && Number(editPrice) > 0 && editBuyingPrice && Number(editBuyingPrice) > 0 && (
                         <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px]">
                           <span className="text-emerald-800 font-medium">Estimated Gross Profit:</span>
                           <span className="font-bold text-emerald-700">
@@ -1166,9 +1194,34 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                 )}
               </div>
 
-              <span className="text-xs font-bold text-slate-500 self-start sm:self-center">
-                Showing {filteredProducts.length} of {products.length} products
-              </span>
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3 self-start sm:self-center">
+                {/* Stock filter */}
+                <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 text-[11px] font-bold">
+                  {([
+                    { id: 'all', label: isBangla ? 'সব' : 'All', count: products.length },
+                    { id: 'low', label: isBangla ? 'স্টক কম' : 'Low stock', count: lowStockCount },
+                    { id: 'out', label: isBangla ? 'স্টক শেষ' : 'Out of stock', count: outOfStockCount }
+                  ] as const).map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setStockFilter(option.id)}
+                      title={option.id === 'low' ? `In stock, ${lowStockThreshold} units or fewer` : undefined}
+                      className={`px-2.5 py-1 rounded-lg transition ${
+                        stockFilter === option.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {option.label}
+                      <span className={`ml-1 ${option.id === 'out' && option.count > 0 ? 'text-red-600' : option.id === 'low' && option.count > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
+                        {option.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs font-bold text-slate-500">
+                  Showing {filteredProducts.length} of {products.length} products
+                </span>
+              </div>
             </div>
 
             {/* 1. MOBILE RESPONSIVE PRODUCT CARDS */}
@@ -1177,7 +1230,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                 <div className="p-8 text-center text-slate-400 text-xs space-y-2">
                   <Package className="h-8 w-8 text-slate-300 mx-auto" />
                   <p className="font-bold text-slate-700">
-                    {searchQuery ? `No products matching "${searchQuery}"` : 'No products in catalog yet.'}
+                    {searchQuery ? `No products matching "${searchQuery}"` : stockFilter === 'low' ? 'No products are low on stock.' : stockFilter === 'out' ? 'No products are out of stock.' : 'No products in catalog yet.'}
                   </p>
                   {searchQuery && (
                     <button
@@ -1211,7 +1264,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                             <span className="text-xs font-black text-slate-900">
                               ৳{Number(product.price).toLocaleString()}
                             </span>
-                            {product.buying_price !== undefined && Number(product.buying_price) > 0 && (
+                            {canSeeCost && product.buying_price !== undefined && Number(product.buying_price) > 0 && (
                               <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                                 Cost: ৳{Number(product.buying_price).toLocaleString()}
                               </span>
@@ -1373,7 +1426,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
                       <td colSpan={7} className="p-8 text-center text-slate-400">
                         <Package className="h-8 w-8 text-slate-300 mx-auto mb-1.5" />
                         <p className="font-bold text-slate-700 text-xs">
-                          {searchQuery ? `No products matching "${searchQuery}"` : 'No products in catalog yet.'}
+                          {searchQuery ? `No products matching "${searchQuery}"` : stockFilter === 'low' ? 'No products are low on stock.' : stockFilter === 'out' ? 'No products are out of stock.' : 'No products in catalog yet.'}
                         </p>
                         {searchQuery && (
                           <button
@@ -1432,7 +1485,7 @@ export default function AdminProductsClient({ initialProducts, initialCategories
 
                           <td className="p-4 font-semibold text-slate-900">
                             <p className="font-bold">৳{Number(product.price).toLocaleString()}</p>
-                            {product.buying_price !== undefined && Number(product.buying_price) > 0 && (
+                            {canSeeCost && product.buying_price !== undefined && Number(product.buying_price) > 0 && (
                               <p className="text-[10px] text-slate-500 font-normal mt-0.5">
                                 Cost: <span className="font-semibold text-slate-700">৳{Number(product.buying_price).toLocaleString()}</span>
                                 <span className="text-emerald-600 font-bold ml-1">

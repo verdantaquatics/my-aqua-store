@@ -10,11 +10,15 @@ import {
   ArrowUpRight, ArrowDownRight, Layers, ShieldCheck,
   BarChart3, PieChart, AlertTriangle, Check, ArrowRight
 } from 'lucide-react'
+import { collectedAmount, itemUnitCost } from '@/utils/accounting'
+import { DEFAULT_LOW_STOCK_THRESHOLD, isLowStock } from '@/utils/stock-levels'
 
 interface OrderItem {
   id: string
   quantity: number
   price: number
+  // Cost saved on the item when it was sold (after the v10 migration)
+  buying_price?: number | null
   product_id?: string
   products?: {
     id: string
@@ -66,9 +70,10 @@ interface AdminStatsClientProps {
   initialOrders: Order[]
   initialProducts: Product[]
   initialCategories: Category[]
+  lowStockThreshold?: number
 }
 
-export default function AdminStatsClient({ initialOrders, initialProducts, initialCategories }: AdminStatsClientProps) {
+export default function AdminStatsClient({ initialOrders, initialProducts, initialCategories, lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD }: AdminStatsClientProps) {
   const router = useRouter()
   const [timeRange, setTimeRange] = useState<'all' | '30days' | '7days'>('all')
 
@@ -90,27 +95,8 @@ export default function AdminStatsClient({ initialOrders, initialProducts, initi
   // Gross Revenue (All non-cancelled orders)
   const grossRevenue = validOrders.reduce((sum, o) => sum + Number(o.total_price || 0), 0)
 
-  // Net Paid/Collected Revenue
-  const netCollectedRevenue = validOrders.reduce((sum, o) => {
-    const isCompletedOrDelivered = o.order_status === 'Completed' || o.order_status === 'Delivered'
-    if (isCompletedOrDelivered) {
-      return sum + Number(o.total_price || 0)
-    }
-
-    if (o.payment_status === 'FullyPaid') {
-      return sum + Number(o.total_price || 0)
-    }
-
-    if (o.payment_details?.advance_paid !== undefined && o.payment_details.advance_paid > 0) {
-      return sum + Number(o.payment_details.advance_paid)
-    }
-
-    if (o.payment_status === 'DeliveryChargePrePaid') {
-      return sum + Number(o.delivery_charge || 0)
-    }
-
-    return sum
-  }, 0)
+  // Net Paid/Collected Revenue (shared rule, also used by the Dashboard and Accounts)
+  const netCollectedRevenue = validOrders.reduce((sum, o) => sum + collectedAmount(o), 0)
 
   // Outstanding Doorstep Dues (Uncollected COD amount)
   const outstandingDoorstepDue = validOrders.reduce((sum, o) => {
@@ -141,7 +127,8 @@ export default function AdminStatsClient({ initialOrders, initialProducts, initi
     (order.order_items || []).forEach((item) => {
       const qty = Number(item.quantity || 1)
       const sellPrice = Number(item.price || 0)
-      const buyCost = Number(item.products?.buying_price || 0)
+      // Cost saved when the item was sold, else the product's current cost
+      const buyCost = itemUnitCost(item) ?? 0
 
       totalProductRevenue += sellPrice * qty
       totalCOGS += buyCost * qty
@@ -184,7 +171,7 @@ export default function AdminStatsClient({ initialOrders, initialProducts, initi
   const totalStockCostValuation = initialProducts.reduce((sum, p) => sum + (Number(p.buying_price || 0) * Number(p.stock || 0)), 0)
   const potentialInventoryProfit = Math.max(0, totalStockValuation - totalStockCostValuation)
   const outOfStockProducts = initialProducts.filter((p) => (p.stock || 0) <= 0)
-  const lowStockProducts = initialProducts.filter((p) => (p.stock || 0) > 0 && (p.stock || 0) <= 5)
+  const lowStockProducts = initialProducts.filter((p) => isLowStock(p.stock, lowStockThreshold))
 
   // 7. TOP SELLING PRODUCTS WITH PROFIT BREAKDOWN
   const productSalesMap: Record<string, { id: string; name: string; quantity: number; revenue: number; cost: number; profit: number; image?: string }> = {}
@@ -195,7 +182,7 @@ export default function AdminStatsClient({ initialOrders, initialProducts, initi
       const prodImg = item.products?.images?.[0]
       const qty = Number(item.quantity || 1)
       const rev = Number(item.price || 0) * qty
-      const cost = Number(item.products?.buying_price || 0) * qty
+      const cost = (itemUnitCost(item) ?? 0) * qty
       const profit = Math.max(0, rev - cost)
 
       if (!productSalesMap[prodId]) {
@@ -551,7 +538,7 @@ export default function AdminStatsClient({ initialOrders, initialProducts, initi
                 <div className="p-8 text-center space-y-2 bg-emerald-50/50 rounded-2xl border border-emerald-100">
                   <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
                   <p className="text-xs font-bold text-emerald-900">All products are healthy in stock!</p>
-                  <p className="text-[11px] text-emerald-700">No items are currently out of stock or below 5 units.</p>
+                  <p className="text-[11px] text-emerald-700">No items are currently out of stock or at {lowStockThreshold} units or fewer.</p>
                 </div>
               ) : (
                 <div className="space-y-4">

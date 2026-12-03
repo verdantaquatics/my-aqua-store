@@ -21,6 +21,140 @@
   --color-primary-950: 2 44 34;
 }
 
+/* ---------------------------------------------------------------------------
+   Storefront themes (utils/storefront-themes.ts). <html data-theme> picks one.
+   tailwind.config.js reads the greys ("slate-*"), corners ("rounded-lg" to
+   "rounded-3xl") and heading font from these variables. Classic holds Tailwind's
+   exact values, so today's look is unchanged. The dashboard and invoices sit in
+   a data-theme="classic" wrapper, so a theme never reaches them. Only variables
+   are set here: no "[data-theme] .class" rules, which would reach into the admin.
+   --------------------------------------------------------------------------- */
+:root,
+[data-theme="classic"] {
+  --neutral-50: 248 250 252;
+  --neutral-100: 241 245 249;
+  --neutral-200: 226 232 240;
+  --neutral-300: 203 213 225;
+  --neutral-400: 148 163 184;
+  --neutral-500: 100 116 139;
+  --neutral-600: 71 85 105;
+  --neutral-700: 51 65 85;
+  --neutral-800: 30 41 59;
+  --neutral-900: 15 23 42;
+  --neutral-950: 2 6 23;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.5rem;
+  /* "initial" = headings keep the body font */
+  --font-display: initial;
+}
+
+/* Minimal (modelled on Dawn): pure neutral greys, 4-8px corners, Inter throughout */
+[data-theme="minimal"] {
+  --neutral-50: 250 250 250;
+  --neutral-100: 245 245 245;
+  --neutral-200: 229 229 229;
+  --neutral-300: 212 212 212;
+  --neutral-400: 163 163 163;
+  --neutral-500: 115 115 115;
+  --neutral-600: 82 82 82;
+  --neutral-700: 64 64 64;
+  --neutral-800: 38 38 38;
+  --neutral-900: 23 23 23;
+  --neutral-950: 10 10 10;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.5rem;
+  --radius-3xl: 0.5rem;
+}
+
+/* Editorial (modelled on Prestige): warm stone greys, sharp corners, serif headings */
+[data-theme="editorial"] {
+  --neutral-50: 250 250 249;
+  --neutral-100: 245 245 244;
+  --neutral-200: 231 229 228;
+  --neutral-300: 214 211 209;
+  --neutral-400: 168 162 158;
+  --neutral-500: 120 113 108;
+  --neutral-600: 87 83 78;
+  --neutral-700: 68 64 60;
+  --neutral-800: 41 37 36;
+  --neutral-900: 28 25 23;
+  --neutral-950: 12 10 9;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+  --font-display: var(--font-fraunces), Georgia, 'Times New Roman', serif;
+}
+
+/* Bento (2026 trend): zinc greys, big rounded tiles, Space Grotesk headings */
+[data-theme="bento"] {
+  --neutral-50: 250 250 250;
+  --neutral-100: 244 244 245;
+  --neutral-200: 228 228 231;
+  --neutral-300: 212 212 216;
+  --neutral-400: 161 161 170;
+  --neutral-500: 113 113 122;
+  --neutral-600: 82 82 91;
+  --neutral-700: 63 63 70;
+  --neutral-800: 39 39 42;
+  --neutral-900: 24 24 27;
+  --neutral-950: 9 9 11;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 2rem;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Aquascape (aquarium shops): teal-tinted "tide" greys, soft 14-40px corners,
+   Baloo Da 2 headings (it has Bangla letters too). 500/600 are a step darker
+   than their slate equivalents so small text stays readable on the water colours. */
+[data-theme="aquascape"] {
+  --neutral-50: 245 251 252;
+  --neutral-100: 235 247 248;
+  --neutral-200: 216 235 237;
+  --neutral-300: 188 217 221;
+  --neutral-400: 123 170 175;
+  --neutral-500: 75 108 112;
+  --neutral-600: 54 84 87;
+  --neutral-700: 39 69 72;
+  --neutral-800: 21 44 47;
+  --neutral-900: 10 31 34;
+  --neutral-950: 2 19 22;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.75rem;
+  --radius-3xl: 2.5rem;
+  --font-display: var(--font-baloo), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  /* Themes with a display font use it for headings; Classic and Minimal keep inheriting */
+  h1, h2, h3 {
+    font-family: var(--font-display);
+  }
+}
+
+/* Aquascape theme: bubbles drifting up in the home-page tank (components/themes/ThemedHero.tsx).
+   Only that theme renders .aq-bubble; they stay still when reduced motion is asked for. */
+@keyframes aq-bubble-rise {
+  0% { transform: translateY(0); opacity: 0; }
+  12% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateY(-110px); opacity: 0; }
+}
+.aq-bubble {
+  animation: aq-bubble-rise 7s ease-in infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aq-bubble {
+    animation: none;
+  }
+}
+
 body {
   color: rgb(var(--foreground-rgb));
   background: linear-gradient(
@@ -66,7 +200,7 @@ body {
 .rich-text p { margin: 0; }
 .rich-text p + p { margin-top: 0.75em; }
 .rich-text h1, .rich-text h2, .rich-text h3, .rich-text h4 {
-  color: rgb(15 23 42);
+  color: rgb(var(--neutral-900));
   font-weight: 700;
   line-height: 1.35;
 }
@@ -79,6 +213,6 @@ body {
 .rich-text ol { list-style: decimal; padding-left: 1.25em; }
 .rich-text li + li { margin-top: 0.25em; }
 .rich-text a { color: rgb(var(--color-primary-600, 5 150 105)); text-decoration: underline; }
-.rich-text strong, .rich-text b { color: rgb(30 41 59); font-weight: 700; }
-.rich-text blockquote { border-left: 3px solid rgb(226 232 240); padding-left: 0.75em; color: rgb(100 116 139); }
-.rich-text hr { border-color: rgb(226 232 240); margin: 1.25em 0; }
+.rich-text strong, .rich-text b { color: rgb(var(--neutral-800)); font-weight: 700; }
+.rich-text blockquote { border-left: 3px solid rgb(var(--neutral-200)); padding-left: 0.75em; color: rgb(var(--neutral-500)); }
+.rich-text hr { border-color: rgb(var(--neutral-200)); margin: 1.25em 0; }

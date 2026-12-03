@@ -14,6 +14,7 @@ import { useStore } from '@/context/StoreContext'
 import { useLanguage } from '@/context/LanguageContext'
 import AdminSidebar from '@/components/AdminSidebar'
 import { canEditOrderItems, orderHoldsStock } from '@/utils/order-stock'
+import { collectedAmount } from '@/utils/accounting'
 import axios from 'axios'
 
 interface OrderItem {
@@ -759,7 +760,8 @@ export default function AdminDashboardClient({ initialOrders }: DashboardProps) 
   )
 
   const totalSalesCount = paidOrders.length
-  const totalRevenue = paidOrders.reduce((sum, o) => sum + Number(o.total_price), 0)
+  // Money received so far, by the same rule as Analytics' "Collected revenue" (cancelled orders count as nothing)
+  const totalCollected = Math.round(orders.reduce((sum, o) => sum + collectedAmount(o), 0))
   
   // Pending orders count for badge
   const pendingOrdersCount = orders.filter((o) => (o.order_status || 'Pending') === 'Pending').length
@@ -977,8 +979,8 @@ export default function AdminDashboardClient({ initialOrders }: DashboardProps) 
 
                 <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase">{isBangla ? 'মোট আয়' : 'Total Revenue'}</p>
-                    <p className="text-lg sm:text-2xl font-black text-slate-900 mt-0.5 sm:mt-1">৳{isBangla ? toBengaliDigits(totalRevenue.toLocaleString()) : totalRevenue.toLocaleString()}</p>
+                    <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase">{isBangla ? 'সংগৃহীত' : 'Collected'}</p>
+                    <p className="text-lg sm:text-2xl font-black text-slate-900 mt-0.5 sm:mt-1">৳{isBangla ? toBengaliDigits(totalCollected.toLocaleString()) : totalCollected.toLocaleString()}</p>
                   </div>
                   <div className="rounded-xl bg-emerald-50 p-2 sm:p-3 text-emerald-600">
                     <DollarSign className="h-4 w-4 sm:h-6 sm:w-6" />

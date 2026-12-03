@@ -130,6 +130,36 @@ CREATE TABLE IF NOT EXISTS public.order_items (
 );
 CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON public.order_items(order_id);
 
+-- Cost price of each item at the time of sale (v10): editing a product's cost later
+-- doesn't change past profit. Set by a trigger from the product, never by app code,
+-- and never sent to customers or plain staff (see utils/order-columns.ts).
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS buying_price NUMERIC(10, 2);
+UPDATE public.order_items oi
+SET buying_price = p.buying_price
+FROM public.products p
+WHERE oi.product_id = p.id
+  AND oi.buying_price IS NULL;
+
+CREATE OR REPLACE FUNCTION public.set_order_item_buying_price()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.product_id IS NOT NULL THEN
+    SELECT p.buying_price INTO NEW.buying_price
+    FROM public.products p
+    WHERE p.id = NEW.product_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_order_items_buying_price ON public.order_items;
+CREATE TRIGGER trg_order_items_buying_price
+  BEFORE INSERT ON public.order_items
+  FOR EACH ROW EXECUTE FUNCTION public.set_order_item_buying_price();
+
 -- 6. CREATE CONTACT MESSAGES TABLE
 CREATE TABLE IF NOT EXISTS public.contact_messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -300,6 +330,9 @@ ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS about_delivery_title 
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS about_delivery_desc TEXT DEFAULT '';
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS about_support_title TEXT DEFAULT '';
 ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS about_support_desc TEXT DEFAULT '';
+-- Storefront theme (Settings > Branding) and low-stock level (v10)
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS storefront_theme VARCHAR(30) DEFAULT 'classic';
+ALTER TABLE public.store_settings ADD COLUMN IF NOT EXISTS low_stock_threshold INT DEFAULT 5;
 
 -- Seed Initial Default Store Settings Row
 INSERT INTO public.store_settings (
@@ -444,6 +477,22 @@ ALTER TABLE public.promo_codes ADD COLUMN IF NOT EXISTS excluded_category_ids UU
 CREATE INDEX IF NOT EXISTS idx_promo_codes_code ON public.promo_codes(code);
 CREATE INDEX IF NOT EXISTS idx_promo_codes_is_active ON public.promo_codes(is_active);
 
+-- 10b. EXPENSES (Accounts page, v10): shop owner and admins only, through the server
+CREATE TABLE IF NOT EXISTS public.expenses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- Calendar date in Bangladesh time
+    spent_on DATE NOT NULL,
+    category VARCHAR(30) NOT NULL
+        CHECK (category IN ('rent', 'salaries', 'courier', 'ads', 'packaging', 'utilities', 'other')),
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+    paid_by VARCHAR(20) DEFAULT 'cash'
+        CHECK (paid_by IN ('cash', 'bkash', 'bank')),
+    note TEXT DEFAULT NULL,
+    created_by VARCHAR(255) DEFAULT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_spent_on ON public.expenses(spent_on);
+
 -- 11. ROW LEVEL SECURITY, POLICIES & STOCK FUNCTIONS
 -- The browser/anon key may only read the catalog (without buying_price) and a
 -- staff member's own staff_members row. Everything else goes through the server
@@ -461,7 +510,7 @@ BEGIN
           AND tablename IN (
             'categories', 'products', 'orders', 'order_items', 'store_settings',
             'staff_members', 'customers', 'wishlists', 'contact_messages',
-            'promotions', 'promo_codes'
+            'promotions', 'promo_codes', 'expenses'
           )
     LOOP
         EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', pol.policyname, pol.tablename);
@@ -480,6 +529,7 @@ ALTER TABLE public.wishlists        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.promotions       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.promo_codes      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.expenses         ENABLE ROW LEVEL SECURITY;
 
 -- 11.3 PUBLIC READ-ONLY CATALOG
 CREATE POLICY "Public read categories" ON public.categories
@@ -506,6 +556,8 @@ REVOKE INSERT, UPDATE, DELETE ON public.staff_members, public.store_settings,
     public.categories, public.products
 FROM anon, authenticated;
 REVOKE SELECT ON public.staff_members, public.store_settings FROM anon;
+-- Expenses: no access at all with client keys (read and written by the server only)
+REVOKE ALL ON public.expenses FROM anon, authenticated;
 
 -- 11.5 STOCK FUNCTIONS: server only, and reject non-positive quantities
 CREATE OR REPLACE FUNCTION public.decrement_product_stock(prod_id UUID, qty INT)

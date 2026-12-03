@@ -60,6 +60,8 @@ npm run dev                  # http://localhost:3000
 
 **Existing site (Verdant Aquatics):** run `supabase_migrate_v7_security.sql` once. It applies the same security policies and adds the newer settings columns. Running `supabase_setup.sql` again also works; it is safe to re-run.
 
+**Storefront themes and Accounts (v10):** deploy the code first, then run `supabase_migrate_v10_themes_accounts.sql` once on existing sites. It adds the theme and low-stock settings, saves each order item's cost price at the time of sale, and creates the `expenses` table used by Dashboard > Accounts. Until it runs, the storefront stays on the Classic theme and Accounts shows a notice instead of the expense list.
+
 When you change the database, update `supabase_setup.sql` so it stays the complete template, and add a small `supabase_migrate_vN_*.sql` for sites that already exist. The other `supabase_migrate_*.sql` files are history.
 
 ### Dashboard access

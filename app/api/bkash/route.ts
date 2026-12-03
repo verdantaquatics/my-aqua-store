@@ -14,6 +14,7 @@ import {
   PricingError
 } from '@/utils/order-pricing'
 import axios from 'axios'
+import { ORDER_ITEM_COLUMNS } from '@/utils/order-columns'
 
 export const dynamic = 'force-dynamic'
 
@@ -519,7 +520,7 @@ export async function GET(request: NextRequest) {
       if (order.customer_email) {
         const { data: fullItems } = await supabase
           .from('order_items')
-          .select('*, products(name)')
+          .select(`${ORDER_ITEM_COLUMNS}, products(name)`)
           .eq('order_id', order.id)
 
         sendInvoiceEmail({

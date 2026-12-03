@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient, createClient } from '@/utils/supabase/server'
 import { ilikeExact } from '@/utils/postgrest'
+import { ORDER_ITEM_COLUMNS } from '@/utils/order-columns'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +37,7 @@ export async function GET() {
     // 2. Fetch orders
     const { data: orders, error: ordersErr } = await adminDb
       .from('orders')
-      .select('*, order_items(*, products(name, images, slug))')
+      .select(`*, order_items(${ORDER_ITEM_COLUMNS}, products(name, images, slug))`)
       .or(conditions.join(','))
       .order('created_at', { ascending: false })
 
