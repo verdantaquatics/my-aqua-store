@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react'
 import { PublicStoreSettings } from '@/utils/settings'
 import { createClient } from '@/utils/supabase/client'
 import { normalizeStorefrontTheme, type StorefrontThemeId } from '@/utils/storefront-themes'
+import { ThemeOverrideContext } from '@/context/ThemeScope'
 
 export interface CategoryItem {
   id: string
@@ -111,21 +112,7 @@ export function useStore() {
   return context
 }
 
-// The dashboard and printable invoices always use Classic (see app/stradmn/layout.tsx)
-const ThemeOverrideContext = createContext<StorefrontThemeId | null>(null)
-
-export function ClassicThemeScope({ children }: { children: React.ReactNode }) {
-  return (
-    <ThemeOverrideContext.Provider value="classic">
-      {/* display: contents adds no box; it only carries the Classic CSS variables */}
-      <div data-theme="classic" className="contents text-slate-900">
-        {children}
-      </div>
-    </ThemeOverrideContext.Provider>
-  )
-}
-
-/** The storefront theme to render: a ?theme= preview in this tab, else the one saved in Settings */
+/** The storefront theme to render (Classic inside ClassicThemeScope, from context/ThemeScope): a ?theme= preview in this tab, else the one saved in Settings */
 export function useStorefrontTheme(): StorefrontThemeId {
   const override = useContext(ThemeOverrideContext)
   const { settings, previewTheme } = useStore()

@@ -2,7 +2,7 @@ import { createAdminClient } from '@/utils/supabase/server'
 import { getPublicSettings } from '@/utils/settings'
 import { formatOrderNumber } from '@/utils/order-number'
 import { notFound } from 'next/navigation'
-import { ClassicThemeScope } from '@/context/StoreContext'
+import { ClassicThemeScope } from '@/context/ThemeScope'
 import { ORDER_ITEM_COLUMNS } from '@/utils/order-columns'
 import InvoiceClient from './InvoiceClient'
 
